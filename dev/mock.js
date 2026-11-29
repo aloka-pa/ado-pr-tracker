@@ -15,7 +15,7 @@ const lastSeen = h(10);
 const raw = [
   [base(1412, {
     title: 'Payroll: fix rounding on overtime calculation for part-time staff',
-    repository: repo('payroll-api'), sourceRefName: 'refs/heads/bugfix/ot-rounding',
+    repository: repo('HRM-DB'), sourceRefName: 'refs/heads/bugfix/ot-rounding',
     reviewers: [
       { id: 'a', displayName: 'Nimal Perera', vote: 10, isRequired: true },
       { id: 'b', displayName: 'Sara Fernando', vote: -5 },
@@ -26,7 +26,7 @@ const raw = [
     { status: 'fixed', comments: [{ author: { id: 'a', displayName: 'Nimal Perera' }, content: 'nit: rename variable', publishedDate: h(20) }] },
   ]],
   [base(1398, {
-    title: 'Leave module: add half-day leave type', repository: repo('leave-service'),
+    title: 'Leave module: add half-day leave type', repository: repo('MTNA NET'),
     mergeStatus: 'conflicts', sourceRefName: 'refs/heads/feature/half-day',
     reviewers: [{ id: 'c', displayName: 'Kasun Silva', vote: 0, isRequired: true }, { id: 'd', displayName: 'Dilini Jay', vote: 5 }],
   }), []],
@@ -35,7 +35,7 @@ const raw = [
     autoCompleteSetBy: { id: ME },
     reviewers: [{ id: 'a', displayName: 'Nimal Perera', vote: 10, isRequired: true }, { id: 'd', displayName: 'Dilini Jay', vote: 10 }],
   }), [{ status: 'closed', comments: [{ author: { id: 'd', displayName: 'Dilini Jay' }, content: 'Looks good 👍', publishedDate: h(30) }] }]],
-  [base(1425, { title: 'WIP: attendance export to CSV', isDraft: true, repository: repo('attendance'), reviewers: [] }), []],
+  [base(1425, { title: 'WIP: attendance export to CSV', isDraft: true, repository: repo('HRM-DB'), reviewers: [] }), []],
   [base(1377, {
     title: 'Fix null reference in employee search', status: 'completed', closedDate: h(26), repository: repo('core-api'),
     reviewers: [{ id: 'a', displayName: 'Nimal Perera', vote: 10 }],

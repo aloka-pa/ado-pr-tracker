@@ -79,12 +79,19 @@ h1 { font-size: 15px; margin: 0; font-weight: 600; }
 .repo-line { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 .repo {
   display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 600; color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  font-size: 12px; font-weight: 600;
+  color: hsl(var(--repo-h, 210) 70% 32%);
+  background: hsl(var(--repo-h, 210) 75% 93%);
+  border: 1px solid hsl(var(--repo-h, 210) 55% 75%);
   padding: 1px 8px; border-radius: 5px;
 }
-.repo-icon { font-size: 12px; }
+@media (prefers-color-scheme: dark) {
+  .repo {
+    color: hsl(var(--repo-h, 210) 85% 75%);
+    background: hsl(var(--repo-h, 210) 40% 18%);
+    border-color: hsl(var(--repo-h, 210) 40% 34%);
+  }
+}
 .project { font-size: 11px; }
 .pr-id { font-size: 11px; margin-left: auto; font-family: ui-monospace, Consolas, monospace; }
 .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }

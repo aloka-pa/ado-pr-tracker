@@ -62,6 +62,14 @@ function ago(iso) {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
+// Each repo always gets the same colour: its name is hashed to one of these well-spaced hues.
+const REPO_HUES = [210, 150, 275, 30, 185, 330, 95, 245, 0, 55, 300, 165];
+function repoHue(name = '') {
+  let hash = 0;
+  for (const ch of name.toLowerCase()) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return REPO_HUES[hash % REPO_HUES.length];
+}
+
 function openPr(p) {
   if (p.url) api.openUrl(p.url);
   api.markSeen(p.id);
@@ -128,8 +136,7 @@ function card(p) {
 
   return h('article', { class: `card${unread ? ' unread' : ''}` },
     h('div', { class: 'repo-line' },
-      h('span', { class: 'repo', title: `${p.project} / ${p.repo}` },
-        h('span', { class: 'repo-icon', 'aria-hidden': 'true' }, '⎇'), p.repo),
+      h('span', { class: 'repo', style: `--repo-h:${repoHue(p.repo)}`, title: `${p.project} / ${p.repo}` }, p.repo),
       p.project ? h('span', { class: 'project muted' }, p.project) : null,
       h('span', { class: 'pr-id muted' }, `!${p.id}`)),
     h('div', { class: 'card-top' },

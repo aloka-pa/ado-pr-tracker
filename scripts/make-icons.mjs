@@ -1,4 +1,4 @@
-// Generates icons/icon{16,32,48,128}.png: a blue rounded square with a white
+// Generates icons/icon{16,32,48,128}.png: a cream rounded square with a dark brown
 // pull-request glyph. Pure Node, no dependencies. Run: node scripts/make-icons.mjs
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -23,7 +23,7 @@ function chunk(type, data) {
 function draw(size) {
   const S = 128; // design grid
   const px = Buffer.alloc(size * size * 4);
-  const blue = [11, 99, 206], white = [255, 255, 255];
+  const bg = [242, 226, 196], fg = [91, 58, 26]; // cream background, dark brown glyph
   const inRounded = (x, y) => {
     const r = 26, m = 4;
     const cx = Math.min(Math.max(x, m + r), S - m - r);
@@ -46,7 +46,7 @@ function draw(size) {
       if (inRounded(gx, gy)) { a++; if (glyph(gx, gy)) w++; }
     }
     const n = ss * ss, i = (y * size + x) * 4, t = a ? w / a : 0;
-    for (let c = 0; c < 3; c++) px[i + c] = Math.round(blue[c] * (1 - t) + white[c] * t);
+    for (let c = 0; c < 3; c++) px[i + c] = Math.round(bg[c] * (1 - t) + fg[c] * t);
     px[i + 3] = Math.round((a / n) * 255);
   }
   const raw = Buffer.alloc((size * 4 + 1) * size);
