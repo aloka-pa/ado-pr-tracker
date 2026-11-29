@@ -299,6 +299,9 @@ export function envStatus(env) {
   }
 }
 
+/** Bumped when the way releases are found changes, so cached results are re-checked. */
+export const DEPLOY_LOOKUP_VERSION = 2;
+
 export function parseEnvList(text = '') {
   return text.split(',').map((s) => s.trim()).filter(Boolean);
 }
@@ -322,12 +325,12 @@ export function summarizeDeployments(build, release, wanted = [], { orgUrl = '',
     } : null,
     release: release ? { id: release.id, name: release.name, url: release._links?.web?.href || '' } : null,
     envs: [],
+    lookup: DEPLOY_LOOKUP_VERSION,
   };
   const envs = release?.environments || [];
   const url = out.release?.url || out.build?.url || '';
   const whenOf = (env) => env?.deploySteps?.at?.(-1)?.lastModifiedOn || env?.modifiedOn || null;
-  const findEnv = (name) => envs.find((e) => e.name?.toLowerCase() === name.toLowerCase())
-    || envs.find((e) => e.name?.toLowerCase().includes(name.toLowerCase()));
+  const findEnv = (name) => findStage(envs, name);
 
   // PRs into release branches deploy through differently named stages: when none of the
   // wanted stages exist in this release, show the stages it actually has.
@@ -350,6 +353,20 @@ export function summarizeDeployments(build, release, wanted = [], { orgUrl = '',
     });
   }
   return out;
+}
+
+const norm = (s = '') => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Finds a release stage by name: an exact (case/space-insensitive) match wins.
+ * A partial match is used only when it is unambiguous, so "Dev" never picks "Dev 02".
+ */
+export function findStage(envs, name) {
+  const want = norm(name);
+  const exact = envs.find((e) => norm(e.name) === want);
+  if (exact) return exact;
+  const partial = envs.filter((e) => norm(e.name).includes(want));
+  return partial.length === 1 ? partial[0] : undefined;
 }
 
 /** Placeholder when builds could not be read at all (PAT without Build: Read). */

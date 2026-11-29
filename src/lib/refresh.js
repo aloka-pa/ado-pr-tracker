@@ -1,7 +1,7 @@
 import { mapLimit } from './ado.js';
 import {
   summarizePr, diffSnapshots, attentionFlags, needsAttention,
-  summarizePolicies, summarizeWorkItems, summarizeDeployments, parseEnvList, deploymentsUnavailable,
+  summarizePolicies, summarizeWorkItems, summarizeDeployments, parseEnvList, deploymentsUnavailable, DEPLOY_LOOKUP_VERSION,
 } from './summarize.js';
 
 /** Runs an optional call; any error (missing scope, network) becomes null. */
@@ -125,7 +125,7 @@ async function loadDeployments(client, mergedPrs, settings, prevById) {
     // Once every stage shown has deployed, stop asking.
     const old = prevById.get(pr.pullRequestId)?.deployments;
     const sameStages = old?.otherStages || old?.envs?.map((e) => e.name).join('|') === wanted.join('|');
-    const done = old?.envs?.length && sameStages && old.envs.every((e) => e.status === 'passed');
+    const done = old?.lookup === DEPLOY_LOOKUP_VERSION && old?.envs?.length && sameStages && old.envs.every((e) => e.status === 'passed');
     if (done) out.set(pr.pullRequestId, old);
     else todo.push(pr);
   }

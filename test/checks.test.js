@@ -182,3 +182,47 @@ test('AdoClient.vsrmUrl handles both URL styles', () => {
   assert.equal(new AdoClient({ orgUrl: 'acme', pat: 'x' }).vsrmUrl, 'https://vsrm.dev.azure.com/acme');
   assert.equal(new AdoClient({ orgUrl: 'https://acme.visualstudio.com', pat: 'x' }).vsrmUrl, 'https://acme.vsrm.visualstudio.com');
 });
+
+test('findStage: exact match wins, ambiguous partial matches are ignored', async () => {
+  const { findStage } = await import('../src/lib/summarize.js');
+  const envs = [{ name: 'Dev' }, { name: 'QA' }, { name: 'Dev 02' }];
+  assert.equal(findStage(envs, 'dev').name, 'Dev');
+  assert.equal(findStage(envs, 'Dev  02').name, 'Dev 02');
+  assert.equal(findStage([{ name: 'Dev 01' }, { name: 'Dev 02' }], 'Dev'), undefined);
+  assert.equal(findStage([{ name: 'QA main (HRM)' }], 'QA main').name, 'QA main (HRM)');
+});
+
+test('the screenshot case: Dev succeeded, Dev 02 failed → Dev shows deployed', () => {
+  const release = { id: 1, environments: [
+    { name: 'Dev', status: 'succeeded' }, { name: 'QA', status: 'succeeded' }, { name: 'Dev 02', status: 'rejected' },
+  ] };
+  const d = summarizeDeployments({ id: 1, status: 2, result: 2 }, release, ['Dev', 'Dev 02']);
+  assert.deepEqual(d.envs.map((e) => `${e.name}:${e.status}`), ['Dev:passed', 'Dev 02:failed']);
+});
+
+test('releaseForBuild ignores newer releases that do not contain the build', async () => {
+  const { releaseHasBuild } = await import('../src/lib/ado.js');
+  const art = (id) => [{ type: 'Build', definitionReference: { version: { id: String(id) } } }];
+  const releases = {
+    900: { id: 900, artifacts: art(50137), environments: [{ name: 'Dev', status: 'rejected' }] },
+    812: { id: 812, artifacts: art(48981), environments: [{ name: 'Dev', status: 'succeeded' }] },
+  };
+  const seen = [];
+  const json = (body) => ({ status: 200, ok: true, headers: new Map([['content-type', 'application/json']]), json: async () => body });
+  const fetchImpl = async (url) => {
+    const u = new URL(url);
+    seen.push(u);
+    const m = u.pathname.match(/releases\/(\d+)$/);
+    if (m) return json(releases[m[1]]);
+    // Simulate the filter being ignored: the newest releases of the pipeline come back.
+    return json({ value: [releases[900], releases[812]] });
+  };
+  const c = new AdoClient({ orgUrl: 'acme', pat: 'x', fetchImpl });
+  const r = await c.releaseForBuild('p1', 489, 48981);
+  assert.equal(r.id, 812);
+  assert.equal(seen[0].host, 'vsrm.dev.azure.com');
+  assert.equal(seen[0].searchParams.get('artifactTypeId'), 'Build');
+  assert.equal(seen[0].searchParams.get('artifactVersionId'), '48981');
+  assert.equal(await c.releaseForBuild('p1', 489, 11111), null);
+  assert.equal(releaseHasBuild(releases[812], 48981), true);
+});

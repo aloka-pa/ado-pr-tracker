@@ -154,23 +154,39 @@ export class AdoClient {
     return `${u.protocol}//${u.hostname.replace(/^([^.]+)\./, '$1.vsrm.')}`;
   }
 
-  /** The newest release created from a build, with its stages (environments). */
+  /**
+   * The newest release created from this exact build, with its stages (environments).
+   * The artifactVersionId filter only applies together with artifactTypeId=Build, and
+   * every candidate is checked against its artifacts so an unrelated (newer) release
+   * of the same pipeline can never be shown.
+   */
   async releaseForBuild(projectId, definitionId, buildId) {
-    const base = this.vsrmUrl;
-    const list = await this.getAbs(`${base}/${encodeURIComponent(projectId)}/_apis/release/releases`, {
+    const base = `${this.vsrmUrl}/${encodeURIComponent(projectId)}/_apis/release/releases`;
+    const list = await this.getAbs(base, {
+      artifactTypeId: 'Build',
       sourceId: `${projectId}:${definitionId}`,
       artifactVersionId: buildId,
-      $top: 5,
+      $expand: 'artifacts',
+      $top: 10,
     });
-    const newest = (list.value || []).sort((a, b) => b.id - a.id)[0];
-    if (!newest) return null;
-    return this.getAbs(`${base}/${encodeURIComponent(projectId)}/_apis/release/releases/${newest.id}`);
+    const match = (list.value || [])
+      .filter((r) => releaseHasBuild(r, buildId))
+      .sort((a, b) => b.id - a.id)[0];
+    if (!match) return null;
+    const full = await this.getAbs(`${base}/${match.id}`);
+    return releaseHasBuild(full, buildId) ? full : null;
   }
 
   getAbs(absUrl, params = {}) {
     const u = new URL(absUrl);
     return this.get(u.pathname, params, `${u.protocol}//${u.host}`);
   }
+}
+
+/** True when one of the release's artifacts is exactly this build. */
+export function releaseHasBuild(release, buildId) {
+  return (release?.artifacts || []).some((a) =>
+    a.type === 'Build' && String(a.definitionReference?.version?.id) === String(buildId));
 }
 
 export async function mapLimit(items, limit, fn) {
