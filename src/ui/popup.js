@@ -66,7 +66,8 @@ const ENV_LABEL = {
   'no-release': 'no release yet',
   'no-access': 'no Release access',
 };
-const WI_CLASS = { Proposed: 'muted', InProgress: 'warn', Resolved: 'info', Completed: 'ok', Removed: 'muted' };
+// Ticket colours: In Progress blue, Resolved yellow, Done green.
+const WI_CLASS = { Proposed: 'muted', InProgress: 'info', Resolved: 'warn', Completed: 'ok', Removed: 'muted' };
 
 const params = new URLSearchParams(location.search);
 if (params.get('view') === 'tab') document.body.classList.add('tab');
@@ -157,7 +158,7 @@ function buildChip(b) {
 
 function deployRow(d) {
   const label = h('span', { class: 'row-label' }, 'Pipeline');
-  if (!d) return h('div', { class: 'row' }, label, h('span', { class: 'muted' }, 'Checking…'));
+  if (!d) return null; // pipeline turned off in Settings
   if (d.error === 'no-access') {
     return h('div', { class: 'row' }, label,
       h('span', { class: 'muted' }, 'Can’t read pipelines: add Build (Read) and Release (Read) to your token in Settings.'));

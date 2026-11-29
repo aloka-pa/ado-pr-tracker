@@ -37,7 +37,8 @@ export async function runRefresh({ client, settings, prev, seen = {}, now = new 
   const prevById = new Map((prev?.prs || []).map((p) => [p.id, p]));
   const [workItemsByPr, deploymentsByPr, activeExtras] = await Promise.all([
     loadWorkItems(client, [...active, ...merged]),
-    loadDeployments(client, merged, settings, prevById),
+    // Turned off in Settings: make no build/release calls at all.
+    settings.showPipeline === false ? new Map() : loadDeployments(client, merged, settings, prevById),
     mapLimit(active, 6, async (pr) => {
       const [threads, policies] = await Promise.all([
         attempt(() => client.threads(pr)),

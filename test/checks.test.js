@@ -235,3 +235,18 @@ test('releaseForBuild picks the HRM-DB release, not another pipeline that also u
   const noFlag = { id: 1, releaseDefinition: { name: 'HRM-DB' }, artifacts: [art(48981, undefined)] };
   assert.equal(pickRelease([noFlag], 48981, 'HRM-DB').id, 1);
 });
+
+test('showPipeline off: no build/release calls and no Pipeline data', async () => {
+  let buildCalls = 0;
+  const client = {
+    orgUrl: ORG,
+    me: async () => ({ id: ME, name: 'Me' }),
+    pullRequestsByCreator: async (_id, status) => ({ active: [], completed: [pr({ pullRequestId: 8, status: 'completed', closedDate: '2026-11-28T00:00:00Z' })], abandoned: [] }[status]),
+    prWorkItemRefs: async () => [],
+    buildsOnBranch: async () => { buildCalls++; return []; },
+  };
+  const r = await runRefresh({ client, settings: { closedLookbackDays: 14, environments: 'Dev main', showPipeline: false }, now: new Date('2026-11-29T00:00:00Z') });
+  assert.equal(buildCalls, 0);
+  assert.equal(r.snapshot.prs[0].deployments, null);
+  assert.equal(r.snapshot.prs[0].flags.includes('deploy-failed'), false);
+});

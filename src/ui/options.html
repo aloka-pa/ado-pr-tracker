@@ -59,10 +59,14 @@
       <span class="hint">Only Code: Read is required. Without the others, the build checks, deployments or tickets just won't show.</span>
     </label>
 
-    <label>Release stages to track after merge
-      <input id="environments" type="text" placeholder="Dev main, QA main" autocomplete="off">
-      <span class="hint">Comma separated, as named in your release pipeline. Shown on merged PRs.</span>
-    </label>
+    <fieldset>
+      <legend>Pipeline on merged PRs</legend>
+      <label class="check"><input id="showPipeline" type="checkbox"> Show the build and release stages for merged PRs</label>
+      <label>Release stages to track after merge
+        <input id="environments" type="text" placeholder="Dev main, QA main" autocomplete="off">
+        <span class="hint">Comma separated, as named in your release pipeline. Leave empty to show every stage of the release.</span>
+      </label>
+    </fieldset>
 
     <label>Refresh every (minutes)
       <input id="refreshMinutes" type="number" min="1" max="120" step="1">

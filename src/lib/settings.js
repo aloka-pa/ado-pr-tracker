@@ -8,6 +8,8 @@ export const DEFAULT_SETTINGS = {
   notifyComments: true,
   notifyChecks: true,
   notifyDeploys: true,
+  // Show the CI build + release stages on merged PRs (off = no build/release calls at all).
+  showPipeline: true,
   // Release stages to track for merged PRs, comma separated, in display order.
   environments: 'Dev main, QA main',
   theme: 'system', // 'system' | 'light' | 'dark'

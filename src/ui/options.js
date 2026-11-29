@@ -5,7 +5,7 @@ import { initTheme, setTheme } from './theme.js';
 initTheme();
 
 const fields = [
-  'orgUrl', 'pat', 'refreshMinutes', 'closedLookbackDays', 'environments',
+  'orgUrl', 'pat', 'refreshMinutes', 'closedLookbackDays', 'showPipeline', 'environments',
   'notifyMerged', 'notifyVotes', 'notifyComments', 'notifyChecks', 'notifyDeploys',
 ];
 const $ = (id) => document.getElementById(id);
@@ -39,6 +39,17 @@ for (const f of fields) {
   if (el.type === 'checkbox') el.checked = !!s[f];
   else el.value = s[f] ?? '';
 }
+
+// The pipeline toggle also saves straight away; the stage list only matters when it's on.
+const showPipeline = $('showPipeline');
+const syncPipelineFields = () => { $('environments').disabled = !showPipeline.checked; };
+syncPipelineFields();
+showPipeline.addEventListener('change', async () => {
+  syncPipelineFields();
+  await saveSettings({ showPipeline: showPipeline.checked });
+  chrome.runtime.sendMessage({ type: 'settingsChanged' });
+  show(showPipeline.checked ? 'Pipeline shown on merged PRs.' : 'Pipeline hidden on merged PRs.', true);
+});
 
 // The theme applies and saves straight away: it doesn't need a connection test.
 const themeSelect = $('theme');
