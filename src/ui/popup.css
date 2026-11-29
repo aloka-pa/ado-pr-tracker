@@ -11,6 +11,7 @@
   --warn: #FF9A00;         /* bright amber, used as a solid fill */
   --warn-bg: #FF9A00;
   --on-warn: #1f1a10;      /* dark text on amber */
+  --dot-approved: #2A7C13;  /* reviewer approved dot */
   --bad: #c62828;
   --bad-bg: #fdecea;
   --new: #d84315;
@@ -29,6 +30,7 @@
   --bg: #252a32; --panel: #2d333c; --card: #313741; --border: #434a56;
   --text: #eceef2; --muted: #a9b2c0; --accent: #6eaeff;
   --ok: #62c985; --ok-bg: #28452f; --warn: #FFA500; --warn-bg: #FFA500; --on-warn: #1f1a10;
+  --dot-approved: #76C457;
   --bad: #ff857c; --bad-bg: #522e2e; --new: #ff9259; --chip: #3c434e;
   --info: #84bfff; --info-bg: #283c57;
   --repo-fg: 85% 78%;
@@ -120,7 +122,7 @@ h1 { font-size: 15px; margin: 0; font-weight: 600; }
 .row-label { color: var(--muted); font-size: 11px; min-width: 64px; }
 .rev { font-size: 11px; padding: 1px 7px 1px 5px; border-radius: 10px; background: var(--chip); display: inline-flex; gap: 4px; align-items: center; }
 .rev .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.rev.approved .dot { background: var(--ok); }
+.rev.approved .dot { background: var(--dot-approved); }
 .rev.rejected .dot { background: var(--bad); }
 .rev.waiting .dot { background: var(--warn); }
 .rev.pending { outline: 1px dashed var(--border); }
