@@ -117,7 +117,12 @@ export function prWebUrl(orgUrl, pr) {
 
 const shortRef = (ref = '') => ref.replace(/^refs\/heads\//, '');
 
-export function summarizePr(pr, { orgUrl, myId, threads, lastSeen } = {}) {
+/**
+ * @param opts.checks       output of summarizePolicies (active PRs)
+ * @param opts.workItems    output of summarizeWorkItems
+ * @param opts.deployments  output of summarizeDeployments (merged PRs)
+ */
+export function summarizePr(pr, { orgUrl, myId, threads, lastSeen, checks = null, workItems = null, deployments = null } = {}) {
   const state = prState(pr);
   const reviewers = summarizeReviewers(pr.reviewers, pr.createdBy?.id);
   const comments = threads ? summarizeThreads(threads, myId, lastSeen) : null;
@@ -135,8 +140,12 @@ export function summarizePr(pr, { orgUrl, myId, threads, lastSeen } = {}) {
     mergeFailed: pr.mergeStatus === 'failure' || pr.mergeStatus === 'rejectedByPolicy',
     autoComplete: !!pr.autoCompleteSetBy,
     url: orgUrl ? prWebUrl(orgUrl, pr) : '',
+    mergeCommit: pr.lastMergeCommit?.commitId || null,
     reviewers,
     comments,
+    checks,
+    workItems,
+    deployments,
   };
   summary.flags = attentionFlags(summary);
   return summary;
@@ -144,22 +153,189 @@ export function summarizePr(pr, { orgUrl, myId, threads, lastSeen } = {}) {
 
 /** Why a PR might need the author's attention, most urgent first. */
 export function attentionFlags(s) {
-  if (s.state === 'merged' || s.state === 'abandoned') return [];
+  if (s.state === 'merged' || s.state === 'abandoned') return closedFlags(s);
   const flags = [];
   if (s.reviewers.rejected.length) flags.push('rejected');
   if (s.reviewers.waiting.length) flags.push('waiting-on-you');
   if (s.hasConflicts) flags.push('conflicts');
   if (s.mergeFailed) flags.push('merge-blocked');
+  const blocking = (s.checks || []).filter((c) => c.blocking);
+  const buildFailed = blocking.some((c) => c.kind === 'build' && c.status === 'failed');
+  if (buildFailed) flags.push('build-failed');
+  if (blocking.some((c) => c.kind === 'build' && c.status === 'expired')) flags.push('build-expired');
+  if (blocking.some((c) => c.kind !== 'build' && c.kind !== 'reviewers' && c.status === 'failed')) {
+    flags.push('policy-blocked');
+  }
   if (s.comments?.newCount) flags.push('new-comments');
   const everyoneApproved =
     s.reviewers.requiredPending.length === 0 &&
     s.reviewers.approved.length > 0 &&
     !s.reviewers.rejected.length &&
     !s.reviewers.waiting.length;
-  if (s.state === 'active' && everyoneApproved && !(s.comments?.open) && !s.hasConflicts) {
+  const checksOk = !blocking.some((c) => c.kind !== 'reviewers' && c.status !== 'passed');
+  if (s.state === 'active' && everyoneApproved && checksOk && !(s.comments?.open) && !s.hasConflicts) {
     flags.push('ready');
   }
   return flags;
+}
+
+function closedFlags(s) {
+  if (s.state !== 'merged') return [];
+  const flags = [];
+  if (s.deployments?.envs?.some((e) => e.status === 'failed')) flags.push('deploy-failed');
+  if (s.workItems?.some((w) => w.category === 'Proposed' || w.category === 'InProgress')) {
+    flags.push('ticket-not-moved');
+  }
+  return flags;
+}
+
+// ---- Branch policies (build validation, required reviewers, work item linking...) ----
+
+const POLICY_KIND = {
+  Build: 'build',
+  'Minimum number of reviewers': 'reviewers',
+  'Required reviewers': 'reviewers',
+  'Work item linking': 'workitems',
+  'Comment requirements': 'comments',
+  Status: 'status',
+  'Merge strategy': 'merge',
+};
+const POLICY_NAME = {
+  reviewers: 'Reviewers',
+  workitems: 'Linked work item',
+  comments: 'Comments resolved',
+  merge: 'Merge strategy',
+};
+
+export function policyStatus(ev) {
+  if (ev.context?.isExpired) return 'expired';
+  switch (ev.status) {
+    case 'approved': return 'passed';
+    case 'rejected':
+    case 'broken': return 'failed';
+    case 'running': return 'running';
+    case 'queued': return 'queued';
+    default: return 'n/a';
+  }
+}
+
+/** @param evaluations raw items from _apis/policy/evaluations */
+export function summarizePolicies(evaluations = [], { orgUrl = '', project = '' } = {}) {
+  const checks = [];
+  for (const ev of evaluations) {
+    const cfg = ev.configuration || {};
+    if (cfg.isEnabled === false || cfg.isDeleted) continue;
+    const status = policyStatus(ev);
+    if (status === 'n/a') continue;
+    const typeName = cfg.type?.displayName || 'Policy';
+    const kind = POLICY_KIND[typeName] || 'other';
+    const name = kind === 'build'
+      ? (cfg.settings?.displayName || ev.context?.buildDefinitionName || 'Build')
+      : (POLICY_NAME[kind] || cfg.settings?.displayName || typeName);
+    const buildId = ev.context?.buildId;
+    checks.push({
+      name,
+      kind,
+      status,
+      blocking: cfg.isBlocking !== false,
+      url: kind === 'build' && buildId && orgUrl
+        ? `${orgUrl.replace(/\/+$/, '')}/${encodeURIComponent(project)}/_build/results?buildId=${buildId}`
+        : '',
+    });
+  }
+  const order = { failed: 0, expired: 1, running: 2, queued: 3, passed: 4 };
+  checks.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || Number(b.blocking) - Number(a.blocking));
+  return checks;
+}
+
+// ---- Linked work items ----
+
+/**
+ * @param items        raw work items from _apis/wit/workitems (with fields)
+ * @param categoryOf   (project, type, state) => 'Proposed' | 'InProgress' | 'Resolved' | 'Completed' | 'Removed' | undefined
+ */
+export function summarizeWorkItems(items = [], { orgUrl = '', categoryOf = () => undefined } = {}) {
+  return items.map((w) => {
+    const f = w.fields || {};
+    const project = f['System.TeamProject'] || '';
+    const type = f['System.WorkItemType'] || 'Work item';
+    const state = f['System.State'] || '';
+    return {
+      id: w.id,
+      title: f['System.Title'] || '',
+      type,
+      state,
+      category: categoryOf(project, type, state) || guessCategory(state),
+      url: orgUrl ? `${orgUrl.replace(/\/+$/, '')}/${encodeURIComponent(project)}/_workitems/edit/${w.id}` : '',
+    };
+  });
+}
+
+/** Fallback when the process's state categories could not be read. */
+export function guessCategory(state = '') {
+  const s = state.toLowerCase();
+  if (['new', 'to do', 'proposed', 'open', 'approved'].includes(s)) return 'Proposed';
+  if (['done', 'closed', 'completed'].includes(s)) return 'Completed';
+  if (['resolved', 'ready for qa', 'qa', 'testing', 'in qa', 'ready for testing'].includes(s)) return 'Resolved';
+  if (s === 'removed') return 'Removed';
+  return 'InProgress';
+}
+
+// ---- Deployments (classic release stages such as "Dev main" / "QA main") ----
+
+export function envStatus(env) {
+  if (!env) return 'not-started';
+  const pendingApproval = (env.preDeployApprovals || []).some((a) => a.status === 'pending');
+  if (pendingApproval) return 'awaiting-approval';
+  switch (env.status) {
+    case 'succeeded': return 'passed';
+    case 'partiallySucceeded': return 'partial';
+    case 'inProgress': return 'running';
+    case 'queued':
+    case 'scheduled': return 'queued';
+    case 'rejected': return 'failed';
+    case 'canceled': return 'canceled';
+    default: return 'not-started';
+  }
+}
+
+export function parseEnvList(text = '') {
+  return text.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * @param build    the CI build that contains the merge (or null)
+ * @param release  the release created from that build, with environments (or null)
+ * @param wanted   stage names to show, e.g. ["Dev main", "QA main"]
+ */
+export function summarizeDeployments(build, release, wanted = [], { orgUrl = '', project = '' } = {}) {
+  const base = orgUrl.replace(/\/+$/, '');
+  const out = {
+    build: build ? {
+      id: build.id,
+      number: build.buildNumber,
+      definition: build.definition?.name || '',
+      status: build.status === 'completed' || build.status === 2
+        ? (build.result === 'succeeded' || build.result === 2 ? 'passed' : 'failed')
+        : 'running',
+      url: `${base}/${encodeURIComponent(project)}/_build/results?buildId=${build.id}`,
+    } : null,
+    release: release ? { id: release.id, name: release.name, url: release._links?.web?.href || '' } : null,
+    envs: [],
+  };
+  const envs = release?.environments || [];
+  for (const name of wanted) {
+    const env = envs.find((e) => e.name?.toLowerCase() === name.toLowerCase())
+      || envs.find((e) => e.name?.toLowerCase().includes(name.toLowerCase()));
+    const when = env?.deploySteps?.at?.(-1)?.lastModifiedOn || env?.modifiedOn || null;
+    out.envs.push({
+      name,
+      status: release ? (env ? envStatus(env) : 'missing') : (build ? 'no-release' : 'no-build'),
+      when,
+      url: out.release?.url || out.build?.url || '',
+    });
+  }
+  return out;
 }
 
 export function needsAttention(s) {
@@ -179,6 +355,23 @@ export function diffSnapshots(prev = [], next = []) {
     if (old.state !== 'merged' && p.state === 'merged') {
       events.push({ type: 'merged', pr: p });
       continue;
+    }
+    if (p.state === 'merged') {
+      const oldEnvs = new Map((old.deployments?.envs || []).map((e) => [e.name, e.status]));
+      for (const e of p.deployments?.envs || []) {
+        const was = oldEnvs.get(e.name);
+        if (was === e.status) continue;
+        if (e.status === 'passed') events.push({ type: 'deployed', pr: p, env: e.name });
+        else if (e.status === 'failed') events.push({ type: 'deploy-failed', pr: p, env: e.name });
+        else if (e.status === 'awaiting-approval') events.push({ type: 'deploy-approval', pr: p, env: e.name });
+      }
+      continue;
+    }
+    const oldChecks = new Map((old.checks || []).map((c) => [c.name, c.status]));
+    for (const c of p.checks || []) {
+      if (c.kind === 'build' && c.status === 'failed' && oldChecks.get(c.name) !== 'failed') {
+        events.push({ type: 'build-failed', pr: p, check: c.name });
+      }
     }
     const oldVotes = new Map(old.reviewers.all.map((r) => [r.id, r.vote]));
     for (const r of p.reviewers.all) {

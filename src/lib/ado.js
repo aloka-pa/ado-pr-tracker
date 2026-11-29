@@ -28,8 +28,8 @@ export class AdoClient {
     this.fetch = fetchImpl || ((...a) => fetch(...a));
   }
 
-  async get(path, params = {}) {
-    const url = new URL(`${this.orgUrl}/${path.replace(/^\//, '')}`);
+  async get(path, params = {}, base = this.orgUrl) {
+    const url = new URL(`${base}/${path.replace(/^\//, '')}`);
     for (const [k, v] of Object.entries({ 'api-version': API, ...params })) {
       if (v !== undefined && v !== null) url.searchParams.set(k, v);
     }
@@ -40,7 +40,7 @@ export class AdoClient {
     const type = res.headers.get('content-type') || '';
     // A bad or expired PAT gets a 203 + HTML sign-in page instead of a 401.
     if (res.status === 401 || res.status === 203 || (res.ok && !type.includes('json'))) {
-      throw new AdoError('Azure DevOps rejected the token. Check the PAT and that it has Code (Read) scope.', 401);
+      throw new AdoError('Azure DevOps rejected the token. Check the PAT is valid and has Code (Read) scope.', 401);
     }
     if (!res.ok) {
       let msg = `${res.status} ${res.statusText}`;
@@ -89,6 +89,87 @@ export class AdoClient {
       `${encodeURIComponent(pr.repository.id)}/pullRequests/${pr.pullRequestId}/threads`,
     );
     return data.value || [];
+  }
+
+  // ---- policies / checks ----
+
+  async policyEvaluations(pr) {
+    const projectId = pr.repository.project.id;
+    const artifactId = `vstfs:///CodeReview/CodeReviewId/${projectId}/${pr.pullRequestId}`;
+    const data = await this.get(`${encodeURIComponent(projectId)}/_apis/policy/evaluations`, {
+      artifactId, 'api-version': '7.1-preview.1',
+    });
+    return data.value || [];
+  }
+
+  // ---- work items ----
+
+  async prWorkItemRefs(pr) {
+    const data = await this.get(
+      `${encodeURIComponent(pr.repository.project.id)}/_apis/git/repositories/` +
+      `${encodeURIComponent(pr.repository.id)}/pullRequests/${pr.pullRequestId}/workitems`,
+    );
+    return (data.value || []).map((r) => Number(r.id)).filter(Boolean);
+  }
+
+  async workItems(ids) {
+    const out = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const data = await this.get('_apis/wit/workitems', {
+        ids: ids.slice(i, i + 200).join(','),
+        fields: 'System.Id,System.Title,System.State,System.WorkItemType,System.TeamProject',
+        errorPolicy: 'omit',
+      });
+      out.push(...(data.value || []).filter(Boolean));
+    }
+    return out;
+  }
+
+  /** [{ name, category }] for one work item type, e.g. Bug → Active: InProgress. */
+  async workItemTypeStates(project, type) {
+    const data = await this.get(
+      `${encodeURIComponent(project)}/_apis/wit/workitemtypes/${encodeURIComponent(type)}/states`,
+    );
+    return data.value || [];
+  }
+
+  // ---- builds & releases ----
+
+  /** CI builds on a branch since a given time, oldest first. */
+  async buildsOnBranch(projectId, repoId, branch, minTime) {
+    const data = await this.get(`${encodeURIComponent(projectId)}/_apis/build/builds`, {
+      repositoryId: repoId,
+      repositoryType: 'TfsGit',
+      branchName: branch,
+      minTime,
+      queryOrder: 'queueTimeAscending',
+      $top: 100,
+    });
+    return data.value || [];
+  }
+
+  get vsrmUrl() {
+    const u = new URL(this.orgUrl);
+    if (u.hostname === 'dev.azure.com') return `https://vsrm.dev.azure.com${u.pathname}`;
+    return `${u.protocol}//${u.hostname.replace(/^([^.]+)\./, '$1.vsrm.')}`;
+  }
+
+  /** The newest release created from a build, with its stages (environments). */
+  async releaseForBuild(projectId, definitionId, buildId) {
+    const base = this.vsrmUrl;
+    const list = await this.getAbs(`${base}/${encodeURIComponent(projectId)}/_apis/release/releases`, {
+      sourceId: `${projectId}:${definitionId}`,
+      artifactVersionId: buildId,
+      $top: 5,
+    });
+    const newest = (list.value || []).sort((a, b) => b.id - a.id)[0];
+    if (!newest) return null;
+    return this.getAbs(`${base}/${encodeURIComponent(projectId)}/_apis/release/releases/${newest.id}`);
+  }
+
+  getAbs(absUrl, params = {}) {
+    const u = new URL(absUrl);
+    return this.get(u.pathname, params, `${u.protocol}//${u.host}`);
   }
 }
 

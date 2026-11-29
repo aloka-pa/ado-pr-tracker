@@ -26,8 +26,42 @@ const FLAG_PILLS = {
   'waiting-on-you': ['Waiting on you', 'warn'],
   conflicts: ['Merge conflicts', 'bad'],
   'merge-blocked': ['Merge blocked', 'bad'],
+  'build-failed': ['Build failed', 'bad'],
+  'build-expired': ['Build expired: re-queue', 'warn'],
+  'policy-blocked': ['Policy blocking', 'bad'],
+  'deploy-failed': ['Deploy failed', 'bad'],
+  'ticket-not-moved': ['Ticket not moved', 'warn'],
   ready: ['Ready to complete', 'ok'],
 };
+
+const STATUS = {
+  passed: ['✓', 'ok'],
+  failed: ['✗', 'bad'],
+  running: ['◐', 'info'],
+  queued: ['○', 'info'],
+  expired: ['⟲', 'warn'],
+  partial: ['◑', 'warn'],
+  'awaiting-approval': ['⏸', 'warn'],
+  canceled: ['⊘', 'muted'],
+  'not-started': ['○', 'muted'],
+  missing: ['?', 'muted'],
+  'no-build': ['○', 'muted'],
+  'no-release': ['○', 'muted'],
+};
+const ENV_LABEL = {
+  passed: 'deployed',
+  failed: 'failed',
+  running: 'deploying',
+  queued: 'queued',
+  partial: 'partially deployed',
+  'awaiting-approval': 'awaiting approval',
+  canceled: 'canceled',
+  'not-started': 'not started',
+  missing: 'stage not found',
+  'no-build': 'no build yet',
+  'no-release': 'no release yet',
+};
+const WI_CLASS = { Proposed: 'muted', InProgress: 'warn', Resolved: 'info', Completed: 'ok', Removed: 'muted' };
 
 const params = new URLSearchParams(location.search);
 if (params.get('view') === 'tab') document.body.classList.add('tab');
@@ -77,7 +111,8 @@ function openPr(p) {
 
 function matchesQuery(p) {
   if (!query) return true;
-  const hay = [p.title, p.repo, p.project, p.source, p.target, `!${p.id}`, ...p.reviewers.all.map((r) => r.name)]
+  const hay = [p.title, p.repo, p.project, p.source, p.target, `!${p.id}`, ...p.reviewers.all.map((r) => r.name),
+    ...(p.workItems || []).map((w) => `#${w.id} ${w.id} ${w.state}`)]
     .join(' ').toLowerCase();
   return hay.includes(query);
 }
@@ -87,6 +122,31 @@ function reviewerChip(r) {
     h('span', { class: 'dot' }),
     r.name.replace(/^\[[^\]]+\]\\/, ''),
     r.isRequired ? h('span', { class: 'req', title: 'Required' }, '*') : null);
+}
+
+function linkChip(cls, url, title, ...content) {
+  return url
+    ? h('a', { class: `chk ${cls}`, href: url, title, onclick: (e) => { e.preventDefault(); api.openUrl(url); } }, ...content)
+    : h('span', { class: `chk ${cls}`, title }, ...content);
+}
+
+function checkChip(c) {
+  const [icon, cls] = STATUS[c.status] || ['•', 'muted'];
+  return linkChip(cls, c.url, `${c.name}: ${c.status}${c.blocking ? '' : ' (optional)'}`,
+    h('span', { class: 'ico' }, icon), c.name, c.blocking ? null : h('span', { class: 'opt' }, ' optional'));
+}
+
+function envChip(e) {
+  const [icon, cls] = STATUS[e.status] || ['•', 'muted'];
+  const label = ENV_LABEL[e.status] || e.status;
+  return linkChip(cls, e.url, `${e.name}: ${label}${e.when ? ' · ' + new Date(e.when).toLocaleString() : ''}`,
+    h('span', { class: 'ico' }, icon), h('b', {}, e.name), ` ${label}`,
+    e.status === 'passed' && e.when ? h('span', { class: 'when' }, ` ${ago(e.when)}`) : null);
+}
+
+function workItemChip(w) {
+  return linkChip(`wi ${WI_CLASS[w.category] || 'muted'}`, w.url, `${w.type} ${w.id}: ${w.title}`,
+    h('b', {}, `#${w.id}`), ` ${w.type} · ${w.state}`);
 }
 
 function card(p) {
@@ -112,8 +172,22 @@ function card(p) {
       rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Voted'), voted.map(reviewerChip)));
     }
     if (!p.reviewers.all.length) rows.push(h('div', { class: 'row muted' }, 'No reviewers added'));
+    const checks = (p.checks || []).filter((c) => c.kind !== 'reviewers'); // reviewers are shown above
+    if (checks.length) {
+      rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Checks'), checks.map(checkChip)));
+    }
   } else if (p.reviewers.approved.length) {
     rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Approved by'), p.reviewers.approved.map(reviewerChip)));
+  }
+
+  if (p.state === 'merged' && p.deployments?.envs?.length) {
+    rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Deploy'), p.deployments.envs.map(envChip)));
+  }
+
+  if (p.workItems?.length) {
+    rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Tickets'), p.workItems.map(workItemChip)));
+  } else if (p.workItems && p.state !== 'abandoned') {
+    rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Tickets'), h('span', { class: 'muted' }, 'none linked')));
   }
 
   let commentBlock = null;

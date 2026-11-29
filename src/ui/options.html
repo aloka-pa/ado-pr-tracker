@@ -40,12 +40,19 @@
 
     <label>Personal access token
       <input id="pat" type="password" required autocomplete="off" spellcheck="false">
-      <span class="hint">Create one with <b>Code → Read</b> scope:</span>
+      <span class="hint">Create one with these <b>read-only</b> scopes:</span>
       <ol>
         <li>In Azure DevOps, open <i>User settings → Personal access tokens</i>.</li>
-        <li>New token → Scopes: Custom defined → <b>Code: Read</b>.</li>
+        <li>New token → Scopes: Custom defined → tick
+          <b>Code: Read</b>, <b>Build: Read</b>, <b>Release: Read</b>, <b>Work Items: Read</b>.</li>
         <li>Paste it here. It expires on the date you choose, so renew it then.</li>
       </ol>
+      <span class="hint">Only Code: Read is required. Without the others, the build checks, deployments or tickets just won't show.</span>
+    </label>
+
+    <label>Release stages to track after merge
+      <input id="environments" type="text" placeholder="Dev main, QA main" autocomplete="off">
+      <span class="hint">Comma separated, as named in your release pipeline. Shown on merged PRs.</span>
     </label>
 
     <label>Refresh every (minutes)
@@ -61,6 +68,8 @@
       <label class="check"><input id="notifyMerged" type="checkbox"> When a PR is merged</label>
       <label class="check"><input id="notifyVotes" type="checkbox"> When a reviewer approves, rejects or waits for you</label>
       <label class="check"><input id="notifyComments" type="checkbox"> When someone comments</label>
+      <label class="check"><input id="notifyChecks" type="checkbox"> When a PR build fails</label>
+      <label class="check"><input id="notifyDeploys" type="checkbox"> When a merged PR deploys, fails to deploy, or waits for approval</label>
     </fieldset>
 
     <div class="actions">

@@ -1,5 +1,5 @@
 // Mock data source for dev/preview.html, so the UI can be checked without Azure DevOps.
-import { summarizePr } from '../src/lib/summarize.js';
+import { summarizePr, summarizePolicies, summarizeWorkItems, summarizeDeployments } from '../src/lib/summarize.js';
 import { markSeenInSnapshot } from '../src/lib/refresh.js';
 
 const ME = 'me';
@@ -43,11 +43,55 @@ const raw = [
   [base(1360, { title: 'Try new caching strategy', status: 'abandoned', closedDate: h(80), repository: repo('core-api'), reviewers: [] }), null],
 ];
 
+const pol = (type, status, ctx = {}, blocking = true) => ({
+  status, context: ctx, configuration: { isEnabled: true, isBlocking: blocking, type: { displayName: type }, settings: {} },
+});
+const wi = (id, type, state, title, project = 'HRM') => ({
+  id, fields: { 'System.Title': title, 'System.State': state, 'System.WorkItemType': type, 'System.TeamProject': project },
+});
+const ticket = (items) => summarizeWorkItems(items, { orgUrl: org });
+const build = { id: 50137, buildNumber: '2026.11.27-04', status: 'completed', result: 'succeeded', definition: { id: 489, name: 'HRM-DB' } };
+const release = (dev, qa, qaApproval) => ({
+  id: 812, name: 'Release-812', _links: { web: { href: `${org}/HRM/_releaseProgress?releaseId=812` } },
+  environments: [
+    { name: 'Dev main', status: dev, modifiedOn: h(25) },
+    { name: 'QA main', status: qa, modifiedOn: h(3), preDeployApprovals: qaApproval ? [{ status: 'pending' }] : [] },
+  ],
+});
+const wanted = ['Dev main', 'QA main'];
+
+const extras = {
+  1412: {
+    checks: summarizePolicies([
+      pol('Build', 'approved', { buildId: 50134, buildDefinitionName: 'HRM-DB (Build)' }),
+      pol('Work item linking', 'approved'),
+      pol('Comment requirements', 'rejected'),
+    ], { orgUrl: org, project: 'Platform' }),
+    workItems: ticket([wi(169672, 'Bug', 'Active', 'Overtime rounding wrong for part-time staff')]),
+  },
+  1398: {
+    checks: summarizePolicies([pol('Build', 'rejected', { buildId: 50131, buildDefinitionName: 'MTNA-NET (Build)' })], { orgUrl: org, project: 'Platform' }),
+    workItems: ticket([wi(170834, 'User Story', 'New', 'Half-day leave')]),
+  },
+  1420: {
+    checks: summarizePolicies([pol('Build', 'running', { buildId: 50140, buildDefinitionName: 'phr-frontend (Build)' }),
+      pol('Build', 'queued', { isExpired: true, buildDefinitionName: 'Lint' }, false)], { orgUrl: org, project: 'Frontend' }),
+    workItems: ticket([wi(170901, 'Task', 'In Progress', 'Upgrade UI')]),
+  },
+  1425: { workItems: [] },
+  1377: {
+    workItems: ticket([wi(169643, 'Bug', 'Active', 'Null reference in search')]),
+    deployments: summarizeDeployments(build, release('succeeded', 'inProgress', true), wanted, { orgUrl: org, project: 'HRM' }),
+  },
+};
+
 let seen = {};
 let snapshot = {
   fetchedAt: h(0.05),
   me: { name: 'Aloka P' },
-  prs: raw.map(([pr, threads]) => summarizePr(pr, { orgUrl: org, myId: ME, threads, lastSeen })),
+  prs: raw.map(([pr, threads]) => summarizePr(pr, {
+    orgUrl: org, myId: ME, threads, lastSeen, ...(extras[pr.pullRequestId] || {}),
+  })),
   error: null,
 };
 const listeners = [];

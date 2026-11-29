@@ -14,6 +14,8 @@
   --bad-bg: #fdecea;
   --new: #d84315;
   --chip: #eef1f5;
+  --info: #0b63ce;
+  --info-bg: #e3eefc;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -22,6 +24,7 @@
     --text: #e6e8eb; --muted: #98a2b3; --accent: #5aa2ff;
     --ok: #57c27a; --ok-bg: #1d3325; --warn: #e3b341; --warn-bg: #3a3020;
     --bad: #ff7b72; --bad-bg: #3d2222; --new: #ff8a50; --chip: #2a2f37;
+    --info: #79b8ff; --info-bg: #1d2b3d;
   }
 }
 
@@ -119,6 +122,21 @@ h1 { font-size: 15px; margin: 0; font-weight: 600; }
 .rev.waiting .dot { background: var(--warn); }
 .rev.pending { outline: 1px dashed var(--border); }
 .rev .req { color: var(--bad); font-weight: 700; }
+
+/* checks, deployment stages, work items */
+.chk {
+  font-size: 11px; padding: 1px 8px 1px 6px; border-radius: 10px; background: var(--chip);
+  color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+a.chk:hover { outline: 1px solid var(--accent); }
+.chk .ico { font-weight: 700; }
+.chk .opt, .chk .when { color: var(--muted); }
+.chk.ok { background: var(--ok-bg); } .chk.ok .ico { color: var(--ok); }
+.chk.bad { background: var(--bad-bg); } .chk.bad .ico { color: var(--bad); }
+.chk.warn { background: var(--warn-bg); } .chk.warn .ico { color: var(--warn); }
+.chk.info { background: var(--info-bg); } .chk.info .ico { color: var(--info); }
+.chk.muted { color: var(--muted); }
+.chk.wi.ok, .chk.wi.info { color: var(--text); }
 
 .comments { margin-top: 6px; border-top: 1px dashed var(--border); padding-top: 6px; display: flex; flex-direction: column; gap: 3px; }
 .comment { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

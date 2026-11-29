@@ -6,6 +6,10 @@ export const DEFAULT_SETTINGS = {
   notifyMerged: true,
   notifyVotes: true,
   notifyComments: true,
+  notifyChecks: true,
+  notifyDeploys: true,
+  // Release stages to track for merged PRs, comma separated, in display order.
+  environments: 'Dev main, QA main',
 };
 
 export async function loadSettings() {

@@ -1,7 +1,10 @@
 import { loadSettings, saveSettings } from '../lib/settings.js';
 import { AdoClient, normalizeOrgUrl } from '../lib/ado.js';
 
-const fields = ['orgUrl', 'pat', 'refreshMinutes', 'closedLookbackDays', 'notifyMerged', 'notifyVotes', 'notifyComments'];
+const fields = [
+  'orgUrl', 'pat', 'refreshMinutes', 'closedLookbackDays', 'environments',
+  'notifyMerged', 'notifyVotes', 'notifyComments', 'notifyChecks', 'notifyDeploys',
+];
 const $ = (id) => document.getElementById(id);
 const result = $('result');
 

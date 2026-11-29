@@ -1,8 +1,16 @@
 import { mapLimit } from './ado.js';
-import { summarizePr, diffSnapshots, attentionFlags, needsAttention } from './summarize.js';
+import {
+  summarizePr, diffSnapshots, attentionFlags, needsAttention,
+  summarizePolicies, summarizeWorkItems, summarizeDeployments, parseEnvList,
+} from './summarize.js';
+
+/** Runs an optional call; any error (missing scope, network) becomes null. */
+const attempt = async (fn) => { try { return await fn(); } catch { return null; } };
 
 /**
  * One full refresh. Pure apart from the client's network calls.
+ * Optional extras (checks, work items, deployments) degrade to null when the
+ * PAT lacks the scope, so the core PR list always loads.
  * @returns {{ snapshot, seen, events }}
  */
 export async function runRefresh({ client, settings, prev, seen = {}, now = new Date() }) {
@@ -18,6 +26,7 @@ export async function runRefresh({ client, settings, prev, seen = {}, now = new 
     client.pullRequestsByCreator(me.id, 'abandoned', 20),
   ]);
   const recentClosed = [...completed, ...abandoned].filter((pr) => Date.parse(pr.closedDate) >= cutoff);
+  const merged = recentClosed.filter((pr) => pr.status === 'completed');
 
   const nextSeen = {};
   for (const pr of [...active, ...recentClosed]) {
@@ -25,14 +34,35 @@ export async function runRefresh({ client, settings, prev, seen = {}, now = new 
     nextSeen[pr.pullRequestId] = seen[pr.pullRequestId] || nowIso;
   }
 
-  const activeSummaries = await mapLimit(active, 6, async (pr) => {
-    let threads;
-    try { threads = await client.threads(pr); } catch { threads = null; }
-    return summarizePr(pr, {
-      orgUrl: client.orgUrl, myId: me.id, threads, lastSeen: nextSeen[pr.pullRequestId],
-    });
-  });
-  const closedSummaries = recentClosed.map((pr) => summarizePr(pr, { orgUrl: client.orgUrl, myId: me.id }));
+  const prevById = new Map((prev?.prs || []).map((p) => [p.id, p]));
+  const [workItemsByPr, deploymentsByPr, activeExtras] = await Promise.all([
+    loadWorkItems(client, [...active, ...merged]),
+    loadDeployments(client, merged, settings, prevById),
+    mapLimit(active, 6, async (pr) => {
+      const [threads, policies] = await Promise.all([
+        attempt(() => client.threads(pr)),
+        attempt(() => client.policyEvaluations(pr)),
+      ]);
+      return { threads, policies };
+    }),
+  ]);
+
+  const activeSummaries = active.map((pr, i) => summarizePr(pr, {
+    orgUrl: client.orgUrl,
+    myId: me.id,
+    threads: activeExtras[i].threads,
+    lastSeen: nextSeen[pr.pullRequestId],
+    checks: activeExtras[i].policies
+      ? summarizePolicies(activeExtras[i].policies, { orgUrl: client.orgUrl, project: pr.repository.project.name })
+      : null,
+    workItems: workItemsByPr.get(pr.pullRequestId) ?? null,
+  }));
+  const closedSummaries = recentClosed.map((pr) => summarizePr(pr, {
+    orgUrl: client.orgUrl,
+    myId: me.id,
+    workItems: workItemsByPr.get(pr.pullRequestId) ?? null,
+    deployments: deploymentsByPr.get(pr.pullRequestId) ?? null,
+  }));
 
   const activityTime = (s) => Date.parse(s.comments?.lastActivity || s.createdAt);
   activeSummaries.sort((a, b) => activityTime(b) - activityTime(a));
@@ -41,6 +71,84 @@ export async function runRefresh({ client, settings, prev, seen = {}, now = new 
   const prs = [...activeSummaries, ...closedSummaries];
   const events = prev?.prs ? diffSnapshots(prev.prs, prs) : [];
   return { snapshot: { fetchedAt: nowIso, me, prs, error: null }, seen: nextSeen, events };
+}
+
+/** Map of PR id → summarized linked work items. */
+async function loadWorkItems(client, prs) {
+  const out = new Map();
+  if (!prs.length) return out;
+  const refs = await mapLimit(prs, 6, (pr) => attempt(() => client.prWorkItemRefs(pr)));
+  const ids = [...new Set(refs.flat().filter(Boolean))];
+  const items = ids.length ? await attempt(() => client.workItems(ids)) : [];
+  if (items === null) return out;
+
+  // State → category (Proposed / InProgress / Resolved / Completed) per project + type.
+  const cats = new Map();
+  const types = new Set(items.map((w) => `${w.fields['System.TeamProject']}|${w.fields['System.WorkItemType']}`));
+  await mapLimit([...types], 4, async (key) => {
+    const [project, type] = key.split('|');
+    const states = await attempt(() => client.workItemTypeStates(project, type));
+    if (states) cats.set(key, new Map(states.map((s) => [s.name, s.category])));
+  });
+  const categoryOf = (project, type, state) => cats.get(`${project}|${type}`)?.get(state);
+  const byId = new Map(summarizeWorkItems(items, { orgUrl: client.orgUrl, categoryOf }).map((w) => [w.id, w]));
+
+  prs.forEach((pr, i) => {
+    if (refs[i] === null) return; // could not read links: leave unknown
+    out.set(pr.pullRequestId, refs[i].map((id) => byId.get(id)).filter(Boolean));
+  });
+  return out;
+}
+
+/**
+ * Picks the CI build that shipped a merged PR: the build of its merge commit,
+ * or (when builds are batched) the first one queued after the merge.
+ */
+export function pickBuild(builds, pr) {
+  const commit = pr.lastMergeCommit?.commitId;
+  const isPrValidation = (b) => /\(build\)\s*$/i.test(b.definition?.name || '');
+  const usable = builds.filter((b) => !isPrValidation(b));
+  const exact = usable.filter((b) => commit && b.sourceVersion === commit);
+  const after = usable.filter((b) => Date.parse(b.queueTime) >= Date.parse(pr.closedDate) - 60000);
+  const pool = exact.length ? exact : after;
+  return pool.find((b) => b.retainedByRelease) || pool[0] || null;
+}
+
+/** Map of PR id → deployments summary (build + release stages) for merged PRs. */
+async function loadDeployments(client, mergedPrs, settings, prevById) {
+  const out = new Map();
+  const wanted = parseEnvList(settings.environments);
+  if (!wanted.length || !mergedPrs.length) return out;
+
+  const todo = [];
+  for (const pr of mergedPrs) {
+    // Once every stage has deployed, stop asking.
+    const old = prevById.get(pr.pullRequestId)?.deployments;
+    const done = old && old.envs.length === wanted.length
+      && old.envs.every((e, i) => e.name === wanted[i] && e.status === 'passed');
+    if (done) out.set(pr.pullRequestId, old);
+    else todo.push(pr);
+  }
+
+  const groups = new Map();
+  for (const pr of todo) {
+    const key = `${pr.repository.project.id}|${pr.repository.id}|${pr.targetRefName}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(pr);
+  }
+
+  await mapLimit([...groups.values()], 3, async (prs) => {
+    const { project, id: repoId } = prs[0].repository;
+    const earliest = Math.min(...prs.map((p) => Date.parse(p.closedDate))) - 10 * 60000;
+    const builds = await attempt(() => client.buildsOnBranch(project.id, repoId, prs[0].targetRefName, new Date(earliest).toISOString()));
+    if (builds === null) return; // no Build (Read) scope
+    for (const pr of prs) {
+      const build = pickBuild(builds, pr);
+      const release = build ? await attempt(() => client.releaseForBuild(project.id, build.definition.id, build.id)) : null;
+      out.set(pr.pullRequestId, summarizeDeployments(build, release, wanted, { orgUrl: client.orgUrl, project: project.name }));
+    }
+  });
+  return out;
 }
 
 /** Clears the "new" markers on one PR (or all, when id is null) without a network call. */
@@ -67,27 +175,38 @@ export function badgeFor(snapshot) {
   if (!snapshot) return { text: '', color: '#888888' };
   if (snapshot.error) return { text: '!', color: '#c62828' };
   const flagged = snapshot.prs.filter(needsAttention);
-  const hasNewComments = flagged.some((p) => p.flags.includes('new-comments'));
+  const urgent = flagged.some((p) => p.flags.some((f) => ['new-comments', 'build-failed', 'deploy-failed'].includes(f)));
   return {
     text: flagged.length ? String(flagged.length) : '',
-    color: hasNewComments ? '#d84315' : '#1565c0',
+    color: urgent ? '#d84315' : '#1565c0',
   };
 }
 
 export function eventMessage(e) {
   const where = `${e.pr.repo} !${e.pr.id}`;
+  const body = `${e.pr.title}\n${where}`;
   switch (e.type) {
-    case 'merged': return { title: 'PR merged', message: `${e.pr.title}\n${where}` };
-    case 'approved': return { title: `${e.who} approved`, message: `${e.pr.title}\n${where}` };
-    case 'rejected': return { title: `${e.who} rejected`, message: `${e.pr.title}\n${where}` };
-    case 'waiting': return { title: `${e.who} is waiting for you`, message: `${e.pr.title}\n${where}` };
-    case 'comments': return { title: `${e.count} new comment${e.count > 1 ? 's' : ''}`, message: `${e.pr.title}\n${where}` };
+    case 'merged': return { title: 'PR merged', message: body };
+    case 'approved': return { title: `${e.who} approved`, message: body };
+    case 'rejected': return { title: `${e.who} rejected`, message: body };
+    case 'waiting': return { title: `${e.who} is waiting for you`, message: body };
+    case 'comments': return { title: `${e.count} new comment${e.count > 1 ? 's' : ''}`, message: body };
+    case 'build-failed': return { title: `Build failed: ${e.check}`, message: body };
+    case 'deployed': return { title: `Deployed to ${e.env}`, message: body };
+    case 'deploy-failed': return { title: `Deploy to ${e.env} failed`, message: body };
+    case 'deploy-approval': return { title: `${e.env} is waiting for approval`, message: body };
     default: return { title: 'PR update', message: e.pr.title };
   }
 }
 
 export function eventAllowed(e, settings) {
-  if (e.type === 'merged') return settings.notifyMerged;
-  if (e.type === 'comments') return settings.notifyComments;
-  return settings.notifyVotes;
+  switch (e.type) {
+    case 'merged': return settings.notifyMerged;
+    case 'comments': return settings.notifyComments;
+    case 'build-failed': return settings.notifyChecks;
+    case 'deployed':
+    case 'deploy-failed':
+    case 'deploy-approval': return settings.notifyDeploys;
+    default: return settings.notifyVotes;
+  }
 }
