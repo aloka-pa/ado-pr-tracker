@@ -127,6 +127,11 @@ function card(p) {
   }
 
   return h('article', { class: `card${unread ? ' unread' : ''}` },
+    h('div', { class: 'repo-line' },
+      h('span', { class: 'repo', title: `${p.project} / ${p.repo}` },
+        h('span', { class: 'repo-icon', 'aria-hidden': 'true' }, '⎇'), p.repo),
+      p.project ? h('span', { class: 'project muted' }, p.project) : null,
+      h('span', { class: 'pr-id muted' }, `!${p.id}`)),
     h('div', { class: 'card-top' },
       h('a', {
         class: 'title', href: p.url || '#', title: `Open !${p.id} in Azure DevOps`,
@@ -134,7 +139,6 @@ function card(p) {
       }, p.title),
       h('span', { class: 'age muted' }, stamp)),
     h('div', { class: 'meta muted' },
-      h('span', {}, `${p.repo} !${p.id}`),
       h('span', { class: 'branch' }, `${p.source} → ${p.target}`),
       pills),
     rows,

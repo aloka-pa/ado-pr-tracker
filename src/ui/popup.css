@@ -76,6 +76,17 @@ h1 { font-size: 15px; margin: 0; font-weight: 600; }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
 .card.unread { border-left: 3px solid var(--new); }
+.repo-line { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.repo {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  padding: 1px 8px; border-radius: 5px;
+}
+.repo-icon { font-size: 12px; }
+.project { font-size: 11px; }
+.pr-id { font-size: 11px; margin-left: auto; font-family: ui-monospace, Consolas, monospace; }
 .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .title {
   color: var(--text); font-weight: 600; text-decoration: none; cursor: pointer;
