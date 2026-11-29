@@ -16,16 +16,23 @@
   --chip: #eef1f5;
   --info: #0b63ce;
   --info-bg: #e3eefc;
-  color-scheme: light dark;
+  /* repo badge: saturation + lightness, the hue comes from --repo-h */
+  --repo-fg: 70% 32%;
+  --repo-bg: 75% 93%;
+  --repo-border: 55% 75%;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15171b; --panel: #1c1f24; --card: #20242a; --border: #2f343c;
-    --text: #e6e8eb; --muted: #98a2b3; --accent: #5aa2ff;
-    --ok: #57c27a; --ok-bg: #1d3325; --warn: #e3b341; --warn-bg: #3a3020;
-    --bad: #ff7b72; --bad-bg: #3d2222; --new: #ff8a50; --chip: #2a2f37;
-    --info: #79b8ff; --info-bg: #1d2b3d;
-  }
+/* theme.js sets data-theme to "light" or "dark" (System resolves to one of them) */
+:root[data-theme="dark"] {
+  --bg: #15171b; --panel: #1c1f24; --card: #20242a; --border: #2f343c;
+  --text: #e6e8eb; --muted: #98a2b3; --accent: #5aa2ff;
+  --ok: #57c27a; --ok-bg: #1d3325; --warn: #e3b341; --warn-bg: #3a3020;
+  --bad: #ff7b72; --bad-bg: #3d2222; --new: #ff8a50; --chip: #2a2f37;
+  --info: #79b8ff; --info-bg: #1d2b3d;
+  --repo-fg: 85% 75%;
+  --repo-bg: 40% 18%;
+  --repo-border: 40% 34%;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -83,17 +90,10 @@ h1 { font-size: 15px; margin: 0; font-weight: 600; }
 .repo {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 12px; font-weight: 600;
-  color: hsl(var(--repo-h, 210) 70% 32%);
-  background: hsl(var(--repo-h, 210) 75% 93%);
-  border: 1px solid hsl(var(--repo-h, 210) 55% 75%);
+  color: hsl(var(--repo-h, 210) var(--repo-fg));
+  background: hsl(var(--repo-h, 210) var(--repo-bg));
+  border: 1px solid hsl(var(--repo-h, 210) var(--repo-border));
   padding: 1px 8px; border-radius: 5px;
-}
-@media (prefers-color-scheme: dark) {
-  .repo {
-    color: hsl(var(--repo-h, 210) 85% 75%);
-    background: hsl(var(--repo-h, 210) 40% 18%);
-    border-color: hsl(var(--repo-h, 210) 40% 34%);
-  }
 }
 .project { font-size: 11px; }
 .pr-id { font-size: 11px; margin-left: auto; font-family: ui-monospace, Consolas, monospace; }

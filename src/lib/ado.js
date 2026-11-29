@@ -143,7 +143,7 @@ export class AdoClient {
       branchName: branch,
       minTime,
       queryOrder: 'queueTimeAscending',
-      $top: 100,
+      $top: 15,
     });
     return data.value || [];
   }

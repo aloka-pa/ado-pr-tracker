@@ -1,4 +1,7 @@
 import { needsAttention, voteLabel } from '../lib/summarize.js';
+import { initTheme } from './theme.js';
+
+initTheme();
 
 // ---- data source: the extension, or a mock when the page is opened outside it (dev preview) ----
 const inExtension = typeof chrome !== 'undefined' && !!chrome.storage?.local;
@@ -47,6 +50,7 @@ const STATUS = {
   missing: ['?', 'muted'],
   'no-build': ['○', 'muted'],
   'no-release': ['○', 'muted'],
+  'no-access': ['⚠', 'muted'],
 };
 const ENV_LABEL = {
   passed: 'deployed',
@@ -60,6 +64,7 @@ const ENV_LABEL = {
   missing: 'stage not found',
   'no-build': 'no build yet',
   'no-release': 'no release yet',
+  'no-access': 'no Release access',
 };
 const WI_CLASS = { Proposed: 'muted', InProgress: 'warn', Resolved: 'info', Completed: 'ok', Removed: 'muted' };
 
@@ -144,6 +149,26 @@ function envChip(e) {
     e.status === 'passed' && e.when ? h('span', { class: 'when' }, ` ${ago(e.when)}`) : null);
 }
 
+function buildChip(b) {
+  const [icon, cls] = STATUS[b.status] || ['•', 'muted'];
+  return linkChip(cls, b.url, `CI build ${b.definition} ${b.number}: ${b.status}`,
+    h('span', { class: 'ico' }, icon), `${b.definition} ${b.number}`);
+}
+
+function deployRow(d) {
+  const label = h('span', { class: 'row-label' }, 'Pipeline');
+  if (!d) return h('div', { class: 'row' }, label, h('span', { class: 'muted' }, 'Checking…'));
+  if (d.error === 'no-access') {
+    return h('div', { class: 'row' }, label,
+      h('span', { class: 'muted' }, 'Can’t read pipelines: add Build (Read) and Release (Read) to your token in Settings.'));
+  }
+  return h('div', { class: 'row' }, label,
+    d.build ? buildChip(d.build) : null,
+    d.build && d.envs.length ? h('span', { class: 'arrow muted' }, '→') : null,
+    d.envs.map(envChip),
+    d.otherStages ? h('span', { class: 'muted', title: 'This release has none of the stages set in Settings, so all its stages are shown' }, '(release stages)') : null);
+}
+
 function workItemChip(w) {
   return linkChip(`wi ${WI_CLASS[w.category] || 'muted'}`, w.url, `${w.type} ${w.id}: ${w.title}`,
     h('b', {}, `#${w.id}`), ` ${w.type} · ${w.state}`);
@@ -180,9 +205,7 @@ function card(p) {
     rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Approved by'), p.reviewers.approved.map(reviewerChip)));
   }
 
-  if (p.state === 'merged' && p.deployments?.envs?.length) {
-    rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Deploy'), p.deployments.envs.map(envChip)));
-  }
+  if (p.state === 'merged') rows.push(deployRow(p.deployments));
 
   if (p.workItems?.length) {
     rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Tickets'), p.workItems.map(workItemChip)));

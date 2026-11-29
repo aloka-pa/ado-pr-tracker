@@ -6,7 +6,7 @@ A Chrome / Edge extension that keeps track of the **Azure DevOps pull requests y
 - **Comments**: open vs resolved threads, the latest comments, and a **new** marker for comments since you last looked
 - **Approvals**: who approved, who rejected or is waiting for you, and who you're **still waiting on** (required reviewers are marked `*`)
 - **Checks**: each branch policy on open PRs (the PR build, linked work item, comment resolution), with failed, expired and optional checks marked
-- **Deployments**: for merged PRs, the release stages you choose (default **Dev main** and **QA main**): deployed, deploying, awaiting approval or failed
+- **Pipeline**: for merged PRs, the CI build of the merge, then the release stages you choose (default **Dev main** and **QA main**): deployed, deploying, awaiting approval or failed. PRs into release branches show that release's own stages (e.g. Dev 10.4 / QA 10.4)
 - **Tickets**: linked work items with their state, plus a **Ticket not moved** reminder when a PR has merged but its ticket is still New or Active
 - **Problems**: merge conflicts, blocked merges, drafts, auto-complete, and "ready to complete"
 
@@ -25,7 +25,7 @@ The toolbar badge counts the PRs that need your attention. Desktop notifications
    - **Release stages** to track: defaults to `Dev main, QA main`
 5. Click **Save**. It tests the connection before saving.
 
-Pin the extension to see the badge. The ⤢ button opens the same view as a full page.
+Pin the extension to see the badge. The ⤢ button opens the same view as a full page. Settings has a **Theme** option: System, Light or Dark.
 
 ## How it works
 

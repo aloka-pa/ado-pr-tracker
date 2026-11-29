@@ -1,5 +1,5 @@
 // Mock data source for dev/preview.html, so the UI can be checked without Azure DevOps.
-import { summarizePr, summarizePolicies, summarizeWorkItems, summarizeDeployments } from '../src/lib/summarize.js';
+import { summarizePr, summarizePolicies, summarizeWorkItems, summarizeDeployments, deploymentsUnavailable } from '../src/lib/summarize.js';
 import { markSeenInSnapshot } from '../src/lib/refresh.js';
 
 const ME = 'me';
@@ -38,6 +38,15 @@ const raw = [
   [base(1425, { title: 'WIP: attendance export to CSV', isDraft: true, repository: repo('HRM-DB'), reviewers: [] }), []],
   [base(1377, {
     title: 'Fix null reference in employee search', status: 'completed', closedDate: h(26), repository: repo('core-api'),
+    reviewers: [{ id: 'a', displayName: 'Nimal Perera', vote: 10 }],
+  }), null],
+  [base(1378, {
+    title: 'Shift Definition page labels - 10.4', status: 'completed', closedDate: h(30), repository: repo('HRM-DB'),
+    targetRefName: 'refs/heads/Releases/Version_10.4000.0',
+    reviewers: [{ id: 'a', displayName: 'Nimal Perera', vote: 10 }],
+  }), null],
+  [base(1379, {
+    title: 'Absence label seed', status: 'completed', closedDate: h(40), repository: repo('MTNA NET'),
     reviewers: [{ id: 'a', displayName: 'Nimal Perera', vote: 10 }],
   }), null],
   [base(1360, { title: 'Try new caching strategy', status: 'abandoned', closedDate: h(80), repository: repo('core-api'), reviewers: [] }), null],
@@ -83,6 +92,14 @@ const extras = {
     workItems: ticket([wi(169643, 'Bug', 'Active', 'Null reference in search')]),
     deployments: summarizeDeployments(build, release('succeeded', 'inProgress', true), wanted, { orgUrl: org, project: 'HRM' }),
   },
+  1378: {
+    workItems: ticket([wi(169729, 'Task', 'Closed', 'Shift Definition labels')]),
+    deployments: summarizeDeployments({ ...build, id: 48996, buildNumber: '2026.11.16-08' }, {
+      id: 790, _links: { web: { href: `${org}/HRM/_releaseProgress?releaseId=790` } },
+      environments: [{ name: 'Dev 10.4', rank: 1, status: 'succeeded', modifiedOn: h(29) }, { name: 'QA 10.4', rank: 2, status: 'notStarted' }],
+    }, wanted, { orgUrl: org, project: 'HRM' }),
+  },
+  1379: { workItems: ticket([wi(169731, 'Task', 'Resolved', 'Absence label')]), deployments: deploymentsUnavailable() },
 };
 
 let seen = {};

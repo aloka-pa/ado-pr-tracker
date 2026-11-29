@@ -1,7 +1,7 @@
 import { mapLimit } from './ado.js';
 import {
   summarizePr, diffSnapshots, attentionFlags, needsAttention,
-  summarizePolicies, summarizeWorkItems, summarizeDeployments, parseEnvList,
+  summarizePolicies, summarizeWorkItems, summarizeDeployments, parseEnvList, deploymentsUnavailable,
 } from './summarize.js';
 
 /** Runs an optional call; any error (missing scope, network) becomes null. */
@@ -118,35 +118,37 @@ export function pickBuild(builds, pr) {
 async function loadDeployments(client, mergedPrs, settings, prevById) {
   const out = new Map();
   const wanted = parseEnvList(settings.environments);
-  if (!wanted.length || !mergedPrs.length) return out;
+  if (!mergedPrs.length) return out;
 
   const todo = [];
   for (const pr of mergedPrs) {
-    // Once every stage has deployed, stop asking.
+    // Once every stage shown has deployed, stop asking.
     const old = prevById.get(pr.pullRequestId)?.deployments;
-    const done = old && old.envs.length === wanted.length
-      && old.envs.every((e, i) => e.name === wanted[i] && e.status === 'passed');
+    const sameStages = old?.otherStages || old?.envs?.map((e) => e.name).join('|') === wanted.join('|');
+    const done = old?.envs?.length && sameStages && old.envs.every((e) => e.status === 'passed');
     if (done) out.set(pr.pullRequestId, old);
     else todo.push(pr);
   }
 
-  const groups = new Map();
-  for (const pr of todo) {
-    const key = `${pr.repository.project.id}|${pr.repository.id}|${pr.targetRefName}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(pr);
-  }
-
-  await mapLimit([...groups.values()], 3, async (prs) => {
-    const { project, id: repoId } = prs[0].repository;
-    const earliest = Math.min(...prs.map((p) => Date.parse(p.closedDate))) - 10 * 60000;
-    const builds = await attempt(() => client.buildsOnBranch(project.id, repoId, prs[0].targetRefName, new Date(earliest).toISOString()));
-    if (builds === null) return; // no Build (Read) scope
-    for (const pr of prs) {
-      const build = pickBuild(builds, pr);
-      const release = build ? await attempt(() => client.releaseForBuild(project.id, build.definition.id, build.id)) : null;
-      out.set(pr.pullRequestId, summarizeDeployments(build, release, wanted, { orgUrl: client.orgUrl, project: project.name }));
+  await mapLimit(todo, 4, async (pr) => {
+    const { project, id: repoId } = pr.repository;
+    // CI builds start within seconds of the merge; look from just before it.
+    const since = new Date(Date.parse(pr.closedDate) - 10 * 60000).toISOString();
+    const builds = await attempt(() => client.buildsOnBranch(project.id, repoId, pr.targetRefName, since));
+    if (builds === null) { out.set(pr.pullRequestId, deploymentsUnavailable()); return; }
+    const build = pickBuild(builds, pr);
+    let release = null;
+    let releaseDenied = false;
+    if (build) {
+      try {
+        release = await client.releaseForBuild(project.id, build.definition.id, build.id);
+      } catch {
+        releaseDenied = true;
+      }
     }
+    out.set(pr.pullRequestId, summarizeDeployments(build, release, wanted, {
+      orgUrl: client.orgUrl, project: project.name, releaseDenied,
+    }));
   });
   return out;
 }

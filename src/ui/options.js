@@ -1,5 +1,8 @@
 import { loadSettings, saveSettings } from '../lib/settings.js';
 import { AdoClient, normalizeOrgUrl } from '../lib/ado.js';
+import { initTheme, setTheme } from './theme.js';
+
+initTheme();
 
 const fields = [
   'orgUrl', 'pat', 'refreshMinutes', 'closedLookbackDays', 'environments',
@@ -36,6 +39,15 @@ for (const f of fields) {
   if (el.type === 'checkbox') el.checked = !!s[f];
   else el.value = s[f] ?? '';
 }
+
+// The theme applies and saves straight away: it doesn't need a connection test.
+const themeSelect = $('theme');
+themeSelect.value = s.theme || 'system';
+themeSelect.addEventListener('change', async () => {
+  setTheme(themeSelect.value);
+  await saveSettings({ theme: themeSelect.value });
+  show('Theme saved.', true);
+});
 
 $('test').addEventListener('click', async () => {
   const v = read();

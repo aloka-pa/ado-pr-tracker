@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   notifyDeploys: true,
   // Release stages to track for merged PRs, comma separated, in display order.
   environments: 'Dev main, QA main',
+  theme: 'system', // 'system' | 'light' | 'dark'
 };
 
 export async function loadSettings() {

@@ -86,6 +86,26 @@ test('envStatus and summarizeDeployments pick the wanted stages', () => {
   assert.deepEqual(summarizeDeployments(null, null, ['Dev main']).envs[0].status, 'no-build');
 });
 
+test('release-branch PRs show the release’s own stages; denied release is reported', () => {
+  const build = { id: 48996, buildNumber: '2026.11.16-08', status: 2, result: 2, definition: { id: 489, name: 'HRM-DB' } };
+  const release = { id: 3, environments: [
+    { name: 'QA 10.4', rank: 2, status: 'notStarted' },
+    { name: 'Dev 10.4', rank: 1, status: 'succeeded' },
+  ] };
+  const d = summarizeDeployments(build, release, ['Dev main', 'QA main']);
+  assert.equal(d.otherStages, true);
+  assert.deepEqual(d.envs.map((e) => `${e.name}:${e.status}`), ['Dev 10.4:passed', 'QA 10.4:not-started']);
+  assert.equal(d.build.status, 'passed');
+  const denied = summarizeDeployments(build, null, ['Dev main'], { releaseDenied: true });
+  assert.equal(denied.envs[0].status, 'no-access');
+});
+
+test('pickBuild matches a real merge: build queued a moment before closedDate', () => {
+  const p = pr({ status: 'completed', closedDate: '2026-11-16T06:32:42.558Z', lastMergeCommit: {} });
+  const b = { id: 48994, sourceVersion: '54f8', queueTime: '2026-11-16T06:32:42.463Z', definition: { name: 'HRM-DB' }, retainedByRelease: true };
+  assert.equal(pickBuild([b], p).id, 48994);
+});
+
 test('pickBuild prefers the exact merge commit, else first CI build after merge, never PR validation', () => {
   const p = pr({ status: 'completed', closedDate: '2026-11-27T08:30:00Z', lastMergeCommit: { commitId: 'abc' } });
   const builds = [
@@ -155,7 +175,7 @@ test('runRefresh still works when the PAT lacks the optional scopes', async () =
   assert.equal(r.snapshot.prs.length, 2);
   assert.equal(r.snapshot.prs[0].checks, null);
   assert.equal(r.snapshot.prs[0].workItems, null);
-  assert.equal(r.snapshot.prs[1].deployments, null);
+  assert.equal(r.snapshot.prs[1].deployments.error, 'no-access');
 });
 
 test('AdoClient.vsrmUrl handles both URL styles', () => {

@@ -308,7 +308,7 @@ export function parseEnvList(text = '') {
  * @param release  the release created from that build, with environments (or null)
  * @param wanted   stage names to show, e.g. ["Dev main", "QA main"]
  */
-export function summarizeDeployments(build, release, wanted = [], { orgUrl = '', project = '' } = {}) {
+export function summarizeDeployments(build, release, wanted = [], { orgUrl = '', project = '', releaseDenied = false } = {}) {
   const base = orgUrl.replace(/\/+$/, '');
   const out = {
     build: build ? {
@@ -324,18 +324,37 @@ export function summarizeDeployments(build, release, wanted = [], { orgUrl = '',
     envs: [],
   };
   const envs = release?.environments || [];
+  const url = out.release?.url || out.build?.url || '';
+  const whenOf = (env) => env?.deploySteps?.at?.(-1)?.lastModifiedOn || env?.modifiedOn || null;
+  const findEnv = (name) => envs.find((e) => e.name?.toLowerCase() === name.toLowerCase())
+    || envs.find((e) => e.name?.toLowerCase().includes(name.toLowerCase()));
+
+  // PRs into release branches deploy through differently named stages: when none of the
+  // wanted stages exist in this release, show the stages it actually has.
+  if (release && envs.length && !wanted.some(findEnv)) {
+    out.otherStages = true;
+    out.envs = [...envs]
+      .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
+      .map((env) => ({ name: env.name, status: envStatus(env), when: whenOf(env), url }));
+    return out;
+  }
+
+  const missingStatus = releaseDenied ? 'no-access' : build ? 'no-release' : 'no-build';
   for (const name of wanted) {
-    const env = envs.find((e) => e.name?.toLowerCase() === name.toLowerCase())
-      || envs.find((e) => e.name?.toLowerCase().includes(name.toLowerCase()));
-    const when = env?.deploySteps?.at?.(-1)?.lastModifiedOn || env?.modifiedOn || null;
+    const env = findEnv(name);
     out.envs.push({
       name,
-      status: release ? (env ? envStatus(env) : 'missing') : (build ? 'no-release' : 'no-build'),
-      when,
-      url: out.release?.url || out.build?.url || '',
+      status: release ? (env ? envStatus(env) : 'missing') : missingStatus,
+      when: whenOf(env),
+      url,
     });
   }
   return out;
+}
+
+/** Placeholder when builds could not be read at all (PAT without Build: Read). */
+export function deploymentsUnavailable() {
+  return { build: null, release: null, envs: [], error: 'no-access' };
 }
 
 export function needsAttention(s) {

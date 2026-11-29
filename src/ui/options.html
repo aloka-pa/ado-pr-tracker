@@ -10,7 +10,7 @@
     form { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
     label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
     label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
-    input[type=text], input[type=password], input[type=number] {
+    input[type=text], input[type=password], input[type=number], select {
       padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border);
       background: var(--panel); color: var(--text); font: inherit;
     }
@@ -33,6 +33,15 @@
   <p class="muted">Everything is stored only in this browser profile (chrome.storage.local) and sent only to Azure DevOps.</p>
 
   <form id="form">
+    <label>Theme
+      <select id="theme">
+        <option value="system">System (follow Windows)</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+      <span class="hint">Applies to the popup, the full-page view and this page. Saved as soon as you change it.</span>
+    </label>
+
     <label>Azure DevOps organisation
       <input id="orgUrl" type="text" placeholder="https://dev.azure.com/your-org" required autocomplete="off">
       <span class="hint">The org URL, or just the org name.</span>
