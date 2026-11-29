@@ -200,12 +200,18 @@ test('the screenshot case: Dev succeeded, Dev 02 failed → Dev shows deployed',
   assert.deepEqual(d.envs.map((e) => `${e.name}:${e.status}`), ['Dev:passed', 'Dev 02:failed']);
 });
 
-test('releaseForBuild ignores newer releases that do not contain the build', async () => {
-  const { releaseHasBuild } = await import('../src/lib/ado.js');
-  const art = (id) => [{ type: 'Build', definitionReference: { version: { id: String(id) } } }];
+test('releaseForBuild picks the HRM-DB release, not another pipeline that also uses the build', async () => {
+  const { pickRelease } = await import('../src/lib/ado.js');
+  const art = (id, isPrimary) => ({ type: 'Build', isPrimary, definitionReference: { version: { id: String(id) } } });
   const releases = {
-    900: { id: 900, artifacts: art(50137), environments: [{ name: 'Dev', status: 'rejected' }] },
-    812: { id: 812, artifacts: art(48981), environments: [{ name: 'Dev', status: 'succeeded' }] },
+    // newest: HRM-BENEFIT45-MVC Release 0140 includes _HRM-DB 2026.11.16-02 as a secondary artifact
+    950: { id: 950, releaseDefinition: { name: 'HRM-BENEFIT45-MVC' }, artifacts: [art(48970, true), art(48981, false)],
+      environments: [{ name: 'Dev', status: 'rejected' }] },
+    // unrelated newer HRM-DB release for a different build
+    940: { id: 940, releaseDefinition: { name: 'HRM-DB' }, artifacts: [art(50137, true)], environments: [] },
+    // the one that belongs to this build
+    812: { id: 812, releaseDefinition: { name: 'HRM-DB' }, artifacts: [art(48981, true)],
+      environments: [{ name: 'Dev', status: 'succeeded' }] },
   };
   const seen = [];
   const json = (body) => ({ status: 200, ok: true, headers: new Map([['content-type', 'application/json']]), json: async () => body });
@@ -214,15 +220,18 @@ test('releaseForBuild ignores newer releases that do not contain the build', asy
     seen.push(u);
     const m = u.pathname.match(/releases\/(\d+)$/);
     if (m) return json(releases[m[1]]);
-    // Simulate the filter being ignored: the newest releases of the pipeline come back.
-    return json({ value: [releases[900], releases[812]] });
+    return json({ value: Object.values(releases) }); // filter ignored: everything comes back
   };
   const c = new AdoClient({ orgUrl: 'acme', pat: 'x', fetchImpl });
-  const r = await c.releaseForBuild('p1', 489, 48981);
+  const r = await c.releaseForBuild('p1', 489, 48981, 'HRM-DB');
   assert.equal(r.id, 812);
   assert.equal(seen[0].host, 'vsrm.dev.azure.com');
   assert.equal(seen[0].searchParams.get('artifactTypeId'), 'Build');
   assert.equal(seen[0].searchParams.get('artifactVersionId'), '48981');
-  assert.equal(await c.releaseForBuild('p1', 489, 11111), null);
-  assert.equal(releaseHasBuild(releases[812], 48981), true);
+
+  // Only another pipeline contains the build → nothing, rather than the wrong repo.
+  assert.equal(pickRelease([releases[950]], 48981, 'HRM-DB'), null);
+  // Name match alone is enough when isPrimary is missing.
+  const noFlag = { id: 1, releaseDefinition: { name: 'HRM-DB' }, artifacts: [art(48981, undefined)] };
+  assert.equal(pickRelease([noFlag], 48981, 'HRM-DB').id, 1);
 });

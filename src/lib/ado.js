@@ -155,26 +155,29 @@ export class AdoClient {
   }
 
   /**
-   * The newest release created from this exact build, with its stages (environments).
-   * The artifactVersionId filter only applies together with artifactTypeId=Build, and
-   * every candidate is checked against its artifacts so an unrelated (newer) release
-   * of the same pipeline can never be shown.
+   * The release that deploys this build, with its stages (environments).
+   *
+   * One build can feed several release pipelines (HRM-DB's build is also an extra
+   * artifact of HRM-BENEFIT45-MVC, HRM-PAYROLL35-WEB, ...). Only a release where this
+   * build is the primary artifact, or whose pipeline has the build's name, counts;
+   * releases that merely include it are ignored.
    */
-  async releaseForBuild(projectId, definitionId, buildId) {
+  async releaseForBuild(projectId, definitionId, buildId, buildName = '') {
     const base = `${this.vsrmUrl}/${encodeURIComponent(projectId)}/_apis/release/releases`;
     const list = await this.getAbs(base, {
       artifactTypeId: 'Build',
       sourceId: `${projectId}:${definitionId}`,
       artifactVersionId: buildId,
       $expand: 'artifacts',
-      $top: 10,
+      $top: 25,
     });
-    const match = (list.value || [])
+    const candidates = (list.value || [])
       .filter((r) => releaseHasBuild(r, buildId))
-      .sort((a, b) => b.id - a.id)[0];
-    if (!match) return null;
-    const full = await this.getAbs(`${base}/${match.id}`);
-    return releaseHasBuild(full, buildId) ? full : null;
+      .sort((a, b) => b.id - a.id)
+      .slice(0, 8);
+    // The list may omit isPrimary, so read each candidate in full before scoring.
+    const full = await mapLimit(candidates, 4, (r) => this.getAbs(`${base}/${r.id}`).catch(() => null));
+    return pickRelease(full.filter(Boolean), buildId, buildName);
   }
 
   getAbs(absUrl, params = {}) {
@@ -187,6 +190,29 @@ export class AdoClient {
 export function releaseHasBuild(release, buildId) {
   return (release?.artifacts || []).some((a) =>
     a.type === 'Build' && String(a.definitionReference?.version?.id) === String(buildId));
+}
+
+const normName = (s = '') => s.toLowerCase().replace(/^_+/, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Chooses the release that belongs to this build among releases that contain it:
+ * build is the primary artifact (best), or the release pipeline is named after the
+ * build pipeline. Newest wins a tie. Returns null rather than a release of another repo.
+ */
+export function pickRelease(releases, buildId, buildName = '') {
+  const score = (r) => {
+    const mine = (r.artifacts || []).find((a) =>
+      a.type === 'Build' && String(a.definitionReference?.version?.id) === String(buildId));
+    if (!mine) return 0;
+    let s = 0;
+    if (mine.isPrimary) s += 2;
+    if (buildName && normName(r.releaseDefinition?.name) === normName(buildName)) s += 1;
+    return s;
+  };
+  return releases
+    .map((r) => ({ r, s: score(r) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s || b.r.id - a.r.id)[0]?.r || null;
 }
 
 export async function mapLimit(items, limit, fn) {

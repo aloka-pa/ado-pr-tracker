@@ -141,7 +141,7 @@ async function loadDeployments(client, mergedPrs, settings, prevById) {
     let releaseDenied = false;
     if (build) {
       try {
-        release = await client.releaseForBuild(project.id, build.definition.id, build.id);
+        release = await client.releaseForBuild(project.id, build.definition.id, build.id, build.definition.name);
       } catch {
         releaseDenied = true;
       }

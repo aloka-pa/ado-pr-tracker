@@ -300,7 +300,7 @@ export function envStatus(env) {
 }
 
 /** Bumped when the way releases are found changes, so cached results are re-checked. */
-export const DEPLOY_LOOKUP_VERSION = 2;
+export const DEPLOY_LOOKUP_VERSION = 3;
 
 export function parseEnvList(text = '') {
   return text.split(',').map((s) => s.trim()).filter(Boolean);
