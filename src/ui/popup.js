@@ -27,7 +27,7 @@ const TABS = [
 const FLAG_PILLS = {
   rejected: ['Rejected', 'bad'],
   'waiting-on-you': ['Waiting on you', 'warn'],
-  conflicts: ['Merge conflicts', 'bad'],
+  conflicts: ['Merge conflicts', 'bad solid'],
   'merge-blocked': ['Merge blocked', 'bad'],
   'build-failed': ['Build failed', 'bad'],
   'build-expired': ['Build expired: re-queue', 'warn'],
@@ -219,7 +219,7 @@ function card(p) {
     const c = p.comments;
     const summary = h('div', { class: 'row' },
       h('span', { class: 'row-label' }, 'Comments'),
-      h('span', { class: c.open ? 'pill warn' : 'pill' }, `${c.open} open`),
+      h('span', { class: c.open ? 'pill warn solid' : 'pill' }, `${c.open} open`),
       h('span', { class: 'pill' }, `${c.resolved} resolved`),
       c.newCount ? h('span', { class: 'pill new' }, `${c.newCount} new`) : null,
       c.lastActivity ? h('span', { class: 'muted' }, `last ${ago(c.lastActivity)}`) : null);

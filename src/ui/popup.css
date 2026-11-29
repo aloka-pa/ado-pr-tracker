@@ -11,6 +11,9 @@
   --warn: #FF9A00;         /* bright amber, used as a solid fill */
   --warn-bg: #FF9A00;
   --on-warn: #1f1a10;      /* dark text on amber */
+  --warn-soft-bg: #fff0d4; /* soft amber tint, like --ok-bg */
+  --warn-text: #9a5b00;    /* amber text on the soft tint */
+  --bad-solid: #BC0202;    /* solid red fill (merge conflicts) */
   --dot-approved: #2A7C13;  /* reviewer approved dot */
   --bad: #c62828;
   --bad-bg: #fdecea;
@@ -29,7 +32,7 @@
   /* a softer, slate dark: lifted from near-black so cards and chips separate clearly */
   --bg: #252a32; --panel: #2d333c; --card: #313741; --border: #434a56;
   --text: #eceef2; --muted: #a9b2c0; --accent: #6eaeff;
-  --ok: #62c985; --ok-bg: #28452f; --warn: #FFA500; --warn-bg: #FFA500; --on-warn: #1f1a10;
+  --ok: #62c985; --ok-bg: #28452f; --warn: #FFA500; --warn-bg: #FFA500; --on-warn: #1f1a10; --warn-soft-bg: #4a3d22; --warn-text: #ffc266; --bad-solid: #BC0202;
   --dot-approved: #76C457;
   --bad: #ff857c; --bad-bg: #522e2e; --new: #ff9259; --chip: #3c434e;
   --info: #84bfff; --info-bg: #283c57;
@@ -114,9 +117,12 @@ h1 { font-size: 15px; margin: 0; font-weight: 600; }
 
 .pill { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--chip); white-space: nowrap; }
 .pill.ok { background: var(--ok-bg); color: var(--ok); }
-.pill.warn { background: var(--warn-bg); color: var(--on-warn); font-weight: 600; }
+.pill.warn { background: var(--warn-soft-bg); color: var(--warn-text); }
 .pill.bad { background: var(--bad-bg); color: var(--bad); }
-.pill.new { background: var(--new); color: #fff; }
+/* solid, bold fills: only for what needs action now (open/new comments, merge conflicts) */
+.pill.warn.solid { background: var(--warn-bg); color: var(--on-warn); font-weight: 600; }
+.pill.bad.solid { background: var(--bad-solid); color: #fff; font-weight: 600; }
+.pill.new { background: var(--new); color: #fff; font-weight: 600; }
 
 .row { margin-top: 7px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .row-label { color: var(--muted); font-size: 11px; min-width: 64px; }
@@ -138,10 +144,11 @@ a.chk:hover { outline: 1px solid var(--accent); }
 .chk .opt, .chk .when { color: var(--muted); }
 .chk.ok { background: var(--ok-bg); } .chk.ok .ico { color: var(--ok); }
 .chk.bad { background: var(--bad-bg); } .chk.bad .ico { color: var(--bad); }
-.chk.warn { background: var(--warn-bg); color: var(--on-warn); } .chk.warn .ico, .chk.warn .when, .chk.warn .opt { color: var(--on-warn); }
+.chk.warn { background: var(--warn-soft-bg); } .chk.warn .ico { color: var(--warn-text); }
 .chk.info { background: var(--info-bg); } .chk.info .ico { color: var(--info); }
 .chk.muted { color: var(--muted); }
-.chk.wi.ok, .chk.wi.info { color: var(--text); }
+/* tickets: every state uses the same soft tint, normal text */
+.chk.wi { color: var(--text); }
 
 .comments { margin-top: 6px; border-top: 1px dashed var(--border); padding-top: 6px; display: flex; flex-direction: column; gap: 3px; }
 .comment { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
