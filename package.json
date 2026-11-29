@@ -1,0 +1,11 @@
+{
+  "name": "ado-pr-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser extension that tracks the Azure DevOps pull requests you created: merged, comments, pending approvals.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "license": "MIT"
+}

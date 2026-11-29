@@ -1,0 +1,118 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  prState, summarizeReviewers, summarizeThreads, summarizePr, diffSnapshots, prWebUrl, needsAttention,
+} from '../src/lib/summarize.js';
+
+const ME = 'me-1';
+const basePr = (over = {}) => ({
+  pullRequestId: 42,
+  title: 'Add thing',
+  status: 'active',
+  isDraft: false,
+  createdBy: { id: ME },
+  sourceRefName: 'refs/heads/feature/x',
+  targetRefName: 'refs/heads/main',
+  mergeStatus: 'succeeded',
+  creationDate: '2026-11-20T10:00:00Z',
+  repository: { name: 'api', project: { name: 'Core Platform' } },
+  reviewers: [],
+  ...over,
+});
+
+test('prState maps completed to merged, draft and abandoned', () => {
+  assert.equal(prState({ status: 'completed' }), 'merged');
+  assert.equal(prState({ status: 'abandoned' }), 'abandoned');
+  assert.equal(prState({ status: 'active', isDraft: true }), 'draft');
+  assert.equal(prState({ status: 'active' }), 'active');
+});
+
+test('summarizeReviewers groups votes, drops the author, finds required pending', () => {
+  const r = summarizeReviewers([
+    { id: ME, displayName: 'Me', vote: 10 },
+    { id: 'a', displayName: 'Alice', vote: 10 },
+    { id: 'b', displayName: 'Bob', vote: 5 },
+    { id: 'c', displayName: 'Carol', vote: 0, isRequired: true },
+    { id: 'd', displayName: 'Dave', vote: -10 },
+    { id: 'e', displayName: 'Eve', vote: -5 },
+    { id: 'g', displayName: '[Core]\\Leads', vote: 0, isContainer: true },
+  ], ME);
+  assert.deepEqual(r.approved.map((x) => x.name), ['Alice', 'Bob']);
+  assert.deepEqual(r.pending.map((x) => x.name), ['Carol', '[Core]\\Leads']);
+  assert.deepEqual(r.requiredPending.map((x) => x.name), ['Carol']);
+  assert.deepEqual(r.rejected.map((x) => x.name), ['Dave']);
+  assert.deepEqual(r.waiting.map((x) => x.name), ['Eve']);
+  assert.equal(r.all.find((x) => x.name === '[Core]\\Leads').isGroup, true);
+});
+
+test('summarizeThreads ignores system threads and counts new comments from others only', () => {
+  const threads = [
+    { status: 'active', comments: [
+      { author: { id: 'a', displayName: 'Alice' }, content: 'Rename this', publishedDate: '2026-11-21T00:00:00Z' },
+      { author: { id: ME }, content: 'Done', publishedDate: '2026-11-22T00:00:00Z' },
+    ] },
+    { status: 'fixed', comments: [
+      { author: { id: 'b', displayName: 'Bob' }, content: 'nit', publishedDate: '2026-11-25T00:00:00Z' },
+    ] },
+    { comments: [{ commentType: 'system', author: { id: 'x' }, content: 'Policy update', publishedDate: '2026-11-26T00:00:00Z' }] },
+    { status: 'active', isDeleted: true, comments: [{ author: { id: 'a' }, content: 'gone', publishedDate: '2026-11-26T00:00:00Z' }] },
+  ];
+  const s = summarizeThreads(threads, ME, '2026-11-23T00:00:00Z');
+  assert.equal(s.open, 1);
+  assert.equal(s.resolved, 1);
+  assert.equal(s.newCount, 1);
+  assert.equal(s.recent[0].author, 'Bob');
+  assert.equal(s.recent[0].isNew, true);
+  assert.equal(s.lastActivity, '2026-11-25T00:00:00Z');
+});
+
+test('prWebUrl encodes project and repo', () => {
+  assert.equal(
+    prWebUrl('https://dev.azure.com/acme/', basePr()),
+    'https://dev.azure.com/acme/Core%20Platform/_git/api/pullrequest/42',
+  );
+});
+
+test('summarizePr flags ready when all approved and no open threads', () => {
+  const s = summarizePr(basePr({ reviewers: [{ id: 'a', displayName: 'Alice', vote: 10, isRequired: true }] }),
+    { orgUrl: 'https://dev.azure.com/acme', myId: ME, threads: [] });
+  assert.deepEqual(s.flags, ['ready']);
+  assert.equal(needsAttention(s), false);
+  assert.equal(s.source, 'feature/x');
+});
+
+test('summarizePr flags conflicts, rejection and new comments', () => {
+  const s = summarizePr(basePr({
+    mergeStatus: 'conflicts',
+    reviewers: [{ id: 'd', displayName: 'Dave', vote: -10 }],
+  }), {
+    myId: ME,
+    lastSeen: '2026-01-01T00:00:00Z',
+    threads: [{ status: 'active', comments: [{ author: { id: 'd' }, content: 'no', publishedDate: '2026-11-21T00:00:00Z' }] }],
+  });
+  assert.deepEqual(s.flags, ['rejected', 'conflicts', 'new-comments']);
+  assert.equal(needsAttention(s), true);
+});
+
+test('merged PRs never need attention', () => {
+  const s = summarizePr(basePr({ status: 'completed', mergeStatus: 'conflicts' }), { myId: ME });
+  assert.deepEqual(s.flags, []);
+});
+
+test('diffSnapshots reports merges, vote changes and new comments; skips first sighting', () => {
+  const opts = { myId: ME, lastSeen: '2026-11-01T00:00:00Z' };
+  const prev = [
+    summarizePr(basePr({ pullRequestId: 1, reviewers: [{ id: 'a', displayName: 'Alice', vote: 0 }] }), { ...opts, threads: [] }),
+    summarizePr(basePr({ pullRequestId: 2 }), opts),
+  ];
+  const next = [
+    summarizePr(basePr({ pullRequestId: 1, reviewers: [{ id: 'a', displayName: 'Alice', vote: 10 }] }), {
+      ...opts,
+      threads: [{ status: 'active', comments: [{ author: { id: 'a' }, content: 'lgtm', publishedDate: '2026-11-21T00:00:00Z' }] }],
+    }),
+    summarizePr(basePr({ pullRequestId: 2, status: 'completed' }), opts),
+    summarizePr(basePr({ pullRequestId: 3 }), opts),
+  ];
+  const ev = diffSnapshots(prev, next).map((e) => `${e.type}:${e.pr.id}${e.who ? ':' + e.who : ''}`);
+  assert.deepEqual(ev, ['approved:1:Alice', 'comments:1', 'merged:2']);
+});

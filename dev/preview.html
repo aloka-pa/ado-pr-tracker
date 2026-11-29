@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My pull requests</title>
+  <link rel="stylesheet" href="../src/ui/popup.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-title">
+      <h1>My pull requests</h1>
+      <span id="status" class="muted"></span>
+    </div>
+    <div class="bar-actions">
+      <button id="btn-refresh" class="icon-btn" title="Refresh now" aria-label="Refresh now">⟳</button>
+      <button id="btn-seen" class="icon-btn" title="Mark all as read" aria-label="Mark all as read">✓</button>
+      <button id="btn-tab" class="icon-btn" title="Open as full page" aria-label="Open as full page">⤢</button>
+      <button id="btn-options" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <nav id="tabs" class="tabs" role="tablist"></nav>
+
+  <div class="search-row">
+    <input id="search" type="search" placeholder="Filter by title, repo, reviewer…" aria-label="Filter pull requests">
+  </div>
+
+  <div id="banner" class="banner" hidden></div>
+  <main id="list" class="list" aria-live="polite"></main>
+
+  <script type="module" src="mock.js"></script>
+  <script type="module" src="../src/ui/popup.js"></script>
+</body>
+</html>
