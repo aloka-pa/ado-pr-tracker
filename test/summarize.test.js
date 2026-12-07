@@ -45,11 +45,10 @@ test('summarizeReviewers groups votes, drops the author, finds required pending'
   assert.equal(r.all.find((x) => x.name === '[Core]\\Leads').isGroup, true);
 });
 
-test('summarizeThreads ignores system threads and counts new comments from others only', () => {
+test('summarizeThreads ignores system and deleted threads, counts open and resolved', () => {
   const threads = [
     { status: 'active', comments: [
-      { author: { id: 'a', displayName: 'Alice' }, content: 'Rename this', publishedDate: '2026-11-21T00:00:00Z' },
-      { author: { id: ME }, content: 'Done', publishedDate: '2026-11-22T00:00:00Z' },
+      { author: { id: 'a', displayName: 'Alice' }, content: 'Rename this', publishedDate: '2026-11-24T00:00:00Z' },
     ] },
     { status: 'fixed', comments: [
       { author: { id: 'b', displayName: 'Bob' }, content: 'nit', publishedDate: '2026-11-25T00:00:00Z' },
@@ -60,10 +59,28 @@ test('summarizeThreads ignores system threads and counts new comments from other
   const s = summarizeThreads(threads, ME, '2026-11-23T00:00:00Z');
   assert.equal(s.open, 1);
   assert.equal(s.resolved, 1);
-  assert.equal(s.newCount, 1);
-  assert.equal(s.recent[0].author, 'Bob');
-  assert.equal(s.recent[0].isNew, true);
+  assert.equal(s.newCount, 1, 'only the open thread counts as new');
   assert.equal(s.lastActivity, '2026-11-25T00:00:00Z');
+  assert.equal('recent' in s, false);
+});
+
+test('summarizeThreads: resolved or answered threads have nothing new (never-opened PR)', () => {
+  // Reviewer posted 4 comments, the author replied to each and resolved them, all in Azure DevOps.
+  const answered = (n) => ({ status: 'fixed', comments: [
+    { author: { id: 'rev' }, content: `MUST ${n}`, publishedDate: '2026-12-04T11:07:00Z' },
+    { author: { id: ME }, content: 'Answered', publishedDate: '2026-12-04T11:26:00Z' },
+  ] });
+  const resolvedOnly = summarizeThreads([1, 2, 3, 4].map(answered), ME, null);
+  assert.deepEqual([resolvedOnly.open, resolvedOnly.resolved, resolvedOnly.newCount], [0, 4, 0]);
+
+  // An open thread the author has already replied to is not new either; a fresh one is.
+  const repliedOpen = { status: 'active', comments: [
+    { author: { id: 'rev' }, content: 'Why?', publishedDate: '2026-12-07T04:15:00Z' },
+    { author: { id: ME }, content: 'Because', publishedDate: '2026-12-07T04:20:00Z' },
+  ] };
+  const fresh = { status: 'active', comments: [{ author: { id: 'rev' }, content: 'Again', publishedDate: '2026-12-07T06:28:00Z' }] };
+  const s = summarizeThreads([...[1, 2].map(answered), repliedOpen, fresh], ME, null);
+  assert.deepEqual([s.open, s.resolved, s.newCount], [2, 2, 1]);
 });
 
 test('prWebUrl encodes project and repo', () => {

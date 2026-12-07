@@ -3,7 +3,7 @@
 A Chrome / Edge extension that keeps track of the **Azure DevOps pull requests you raised**:
 
 - **What's merged**: merged and abandoned PRs from the last N days
-- **Comments**: open vs resolved threads, the latest comments, and a **new** marker for comments since you last looked
+- **Comments**: open and resolved thread counts, matching the PR page, plus a **new** count for comments from others in threads that are still open and that you haven't seen or replied to yet
 - **Approvals**: who approved, who rejected or is waiting for you, and who you're **still waiting on** (required reviewers are marked `*`)
 - **Checks**: each branch policy on open PRs (the PR build, linked work item, comment resolution), with failed, expired and optional checks marked
 - **Pipeline**: for merged PRs, the CI build of the merge, then the release stages you choose (default **Dev main** and **QA main**): deployed, deploying, awaiting approval or failed. PRs into release branches show that release's own stages (e.g. Dev 10.4 / QA 10.4)

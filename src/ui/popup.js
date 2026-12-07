@@ -214,20 +214,14 @@ function card(p) {
     rows.push(h('div', { class: 'row' }, h('span', { class: 'row-label' }, 'Tickets'), h('span', { class: 'muted' }, 'none linked')));
   }
 
-  let commentBlock = null;
   if (p.comments) {
     const c = p.comments;
-    const summary = h('div', { class: 'row' },
+    rows.push(h('div', { class: 'row' },
       h('span', { class: 'row-label' }, 'Comments'),
       h('span', { class: c.open ? 'pill warn solid' : 'pill' }, `${c.open} open`),
       h('span', { class: 'pill' }, `${c.resolved} resolved`),
       c.newCount ? h('span', { class: 'pill new' }, `${c.newCount} new`) : null,
-      c.lastActivity ? h('span', { class: 'muted' }, `last ${ago(c.lastActivity)}`) : null);
-    rows.push(summary);
-    if (c.recent.length) {
-      commentBlock = h('div', { class: 'comments' }, c.recent.map((m) =>
-        h('div', { class: `comment${m.isNew ? ' is-new' : ''}`, title: m.text }, h('b', {}, m.author), ' ', m.text.replace(/\s+/g, ' '))));
-    }
+      c.lastActivity ? h('span', { class: 'muted' }, `last ${ago(c.lastActivity)}`) : null));
   } else if (!closed) {
     rows.push(h('div', { class: 'row muted' }, 'Could not load comments'));
   }
@@ -246,8 +240,7 @@ function card(p) {
     h('div', { class: 'meta muted' },
       h('span', { class: 'branch' }, `${p.source} → ${p.target}`),
       pills),
-    rows,
-    commentBlock);
+    rows);
 }
 
 function renderTabs(prs) {

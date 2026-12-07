@@ -162,12 +162,7 @@ export function markSeenInSnapshot(snapshot, seen, id, now = new Date()) {
     if (id !== null && s.id !== id) return s;
     nextSeen[s.id] = nowIso;
     if (!s.comments) return s;
-    const comments = {
-      ...s.comments,
-      newCount: 0,
-      recent: s.comments.recent.map((c) => ({ ...c, isNew: false })),
-    };
-    const updated = { ...s, comments };
+    const updated = { ...s, comments: { ...s.comments, newCount: 0 } };
     updated.flags = attentionFlags(updated);
     return updated;
   });

@@ -66,9 +66,14 @@ function isHumanComment(c) {
 }
 
 /**
+ * Counts comment threads the way the PR page does: open (active / pending) and resolved.
+ * "New" means comments from others, in threads that are still open, that arrived after the
+ * user last looked at the PR and after the user's own latest reply in that thread. A resolved
+ * thread, or one the user has already answered, has nothing new left to read.
+ *
  * @param threads   raw threads from .../pullRequests/{id}/threads
- * @param myId      the signed-in user's id (their own comments never count as "new")
- * @param lastSeen  ISO date the user last looked at this PR; comments after it are "new"
+ * @param myId      the signed-in user's id
+ * @param lastSeen  ISO date the user last looked at this PR
  */
 export function summarizeThreads(threads = [], myId, lastSeen) {
   const seenAt = lastSeen ? Date.parse(lastSeen) : 0;
@@ -76,36 +81,28 @@ export function summarizeThreads(threads = [], myId, lastSeen) {
   let resolved = 0;
   let newCount = 0;
   let lastActivity = null;
-  const recent = [];
 
   for (const t of threads) {
     if (t.isDeleted) continue;
     const comments = (t.comments || []).filter(isHumanComment);
     if (comments.length === 0) continue;
 
-    if (OPEN_THREAD.has(t.status)) open++;
+    const isOpen = OPEN_THREAD.has(t.status);
+    if (isOpen) open++;
     else if (RESOLVED_THREAD.has(t.status)) resolved++;
 
+    let myLastReply = 0;
     for (const c of comments) {
       const when = c.lastUpdatedDate || c.publishedDate;
       if (when && (!lastActivity || Date.parse(when) > Date.parse(lastActivity))) lastActivity = when;
-      const byOther = c.author?.id !== myId;
-      const isNew = byOther && Date.parse(c.publishedDate) > seenAt;
-      if (isNew) newCount++;
-      if (byOther) {
-        recent.push({
-          author: c.author?.displayName || 'Someone',
-          text: (c.content || '').trim(),
-          date: c.publishedDate,
-          isNew,
-          threadOpen: OPEN_THREAD.has(t.status),
-        });
-      }
+      if (c.author?.id === myId) myLastReply = Math.max(myLastReply, Date.parse(c.publishedDate) || 0);
     }
+    if (!isOpen) continue;
+    const readUpTo = Math.max(seenAt, myLastReply);
+    newCount += comments.filter((c) => c.author?.id !== myId && Date.parse(c.publishedDate) > readUpTo).length;
   }
 
-  recent.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-  return { open, resolved, newCount, lastActivity, recent: recent.slice(0, 3) };
+  return { open, resolved, newCount, lastActivity };
 }
 
 /** Builds the URL of the PR's web page from the API object. */
