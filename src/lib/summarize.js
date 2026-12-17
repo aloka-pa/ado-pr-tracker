@@ -241,8 +241,21 @@ export function summarizePolicies(evaluations = [], { orgUrl = '', project = '' 
     });
   }
   const order = { failed: 0, expired: 1, running: 2, queued: 3, passed: 4 };
-  checks.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || Number(b.blocking) - Number(a.blocking));
-  return checks;
+  const rank = (c) => order[c.status] ?? 9;
+
+  // The same policy can be configured more than once for a branch (e.g. project-wide and on the
+  // repo itself); Azure DevOps then returns one evaluation per configuration. Show each check
+  // once, keeping the worst status and treating it as blocking if any copy blocks.
+  const merged = new Map();
+  for (const c of checks) {
+    const key = `${c.kind}|${c.name}`;
+    const prev = merged.get(key);
+    if (!prev) { merged.set(key, c); continue; }
+    const worse = rank(c) < rank(prev) ? c : prev;
+    merged.set(key, { ...worse, blocking: prev.blocking || c.blocking, url: worse.url || prev.url || c.url });
+  }
+
+  return [...merged.values()].sort((a, b) => rank(a) - rank(b) || Number(b.blocking) - Number(a.blocking));
 }
 
 // ---- Linked work items ----

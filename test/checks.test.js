@@ -36,6 +36,21 @@ test('summarizePolicies maps build, reviewers and work item policies', () => {
   assert.equal(checks[0].url, 'https://dev.azure.com/acme/HRM/_build/results?buildId=50134');
 });
 
+test('summarizePolicies shows a policy configured twice only once, worst status wins', () => {
+  const checks = summarizePolicies([
+    policy('Work item linking', 'approved'),
+    policy('Work item linking', 'approved'),
+    policy('Comment requirements', 'approved', { blocking: false }),
+    policy('Comment requirements', 'rejected'),
+    policy('Merge strategy', 'approved'),
+    policy('Merge strategy', 'approved'),
+    policy('Build', 'approved', { settings: { displayName: 'Build Validation' } }),
+  ]);
+  assert.deepEqual(checks.map((c) => `${c.name}:${c.status}:${c.blocking}`), [
+    'Comments resolved:failed:true', 'Linked work item:passed:true', 'Merge strategy:passed:true', 'Build Validation:passed:true',
+  ]);
+});
+
 test('failed blocking build flags the PR and blocks "ready"', () => {
   const checks = summarizePolicies([policy('Build', 'rejected', { context: { buildId: 1 } })]);
   const s = summarizePr(pr(), { myId: ME, threads: [], checks });
